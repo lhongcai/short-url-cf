@@ -1,0 +1,23 @@
+{
+  "name": "short-url-cf",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker + D1 短链接服务",
+  "scripts": {
+    "dev": "wrangler dev",
+    "build": "node scripts/prepare-d1.mjs",
+    "prepare-d1": "node scripts/prepare-d1.mjs",
+    "postinstall": "node scripts/prepare-d1.mjs --ci-only",
+    "deploy": "node scripts/prepare-d1.mjs && wrangler deploy",
+    "db:init": "wrangler d1 execute short-url --remote --file=./schema.sql",
+    "db:init:local": "wrangler d1 execute short-url --local --file=./schema.sql",
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/check.mjs",
+    "test:integration": "node scripts/integration.mjs",
+    "icons": "python3 scripts/generate-icons.py"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

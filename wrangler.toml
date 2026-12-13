@@ -1,0 +1,32 @@
+name = "short-url-cf"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+workers_dev = true
+
+# 运行日志
+[observability]
+enabled = false
+
+[vars]
+SITE_NAME = "简短分享"
+# 联系站长邮箱，默认留空；为空时首页不展示联系信息
+EMAIL = ""
+# 留空使用 Worker 内置的艺术渐变背景；也可填 https 图片地址
+IMG = ""
+ADMIN_ENABLED = "true"
+ADMIN_USERNAME = "admin"
+# 仅用于首次初始化账号。首次部署后请立刻在后台“站点设置 → 账号安全”修改密码。
+# 更推荐先执行 wrangler secret put ADMIN_PASSWORD，把密码放在加密变量里。
+ADMIN_PASSWORD = "admin"
+# 会话有效期（小时，默认半天）与是否绑定客户端 IP
+SESSION_TTL_HOURS = "12"
+SESSION_BIND_IP = "true"
+# PBKDF2 迭代次数。免费计划 CPU 较紧时可在 10000-600000 之间调整
+PBKDF2_ITERATIONS = "100000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "short-url"
+# 留占位符即可：Build command 设为 npm run build，或 Deploy command 设为 npm run deploy，
+# 部署前会自动创建同名 D1 并把真实 ID 写入当前构建工作区
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
