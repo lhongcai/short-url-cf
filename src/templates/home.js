@@ -3,12 +3,16 @@ import { escapeHtml } from '../utils.js';
 import { appHeadMeta, socialMeta } from './meta.js';
 import { themeHeadScript, themeToggleMarkup, themeToggleScript } from './theme.js';
 
-export function renderHome({ siteName, email, img, origin }) {
+export function renderHome({ siteName, email, img, origin, showIpGeo, showBrowser }) {
   const name = escapeHtml(siteName);
   const contact = String(email || '').trim();
   const safeContact = escapeHtml(contact);
   const contactIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
   const hasCustomBg = Boolean(img && img !== '/bg.svg');
+  // 开关缺省视为开启，老调用方式没有传字段时仍显示徽章
+  const footerToggle = (value) => !(value === false || value === 0 || value === '0' || value === 'false');
+  const showIpBadge = footerToggle(showIpGeo);
+  const showUaBadge = footerToggle(showBrowser);
   const pageUrl = String(origin || '').replace(/\/+$/, '') + '/';
   const title = `${siteName} - 长网址缩短，文本分享，Html单页分享`;
   const description = `${siteName} 提供免费短链接生成服务，支持长网址缩短、文本分享、HTML 单页分享和 iframe 嵌套，带密码保护、有效期和阅后即焚。`;
@@ -77,7 +81,6 @@ ${socialMeta({ title, description, url: pageUrl, siteName, origin, imageAlt: `${
   ].join('\n');
   const phpHelp = [
     '<?php',
-    '// 仅自签证书调试时关闭校验，生产环境请开启证书验证',
     "$api = '" + apiBase + "';",
     '$payload = [',
     "  'longUrl' => 'https://example.com/very/long/url',",
@@ -123,6 +126,10 @@ ${headMeta}
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { color-scheme: light; } }
 * { box-sizing: border-box; }
 html, body { min-height: 100%; }
+/* 加载遮罩和帮助/历史弹窗都可能导致页面滚动穿透，统一用根节点锁；
+   两者可能同时打开，所以由脚本按实际状态同步；槽位常驻避免开合时横向抖动 */
+html { scrollbar-gutter: stable; }
+html.page-locked, html.page-locked body { overflow: hidden; }
 body {
   margin: 0;
   min-height: 100vh;
@@ -144,7 +151,6 @@ h1 { font-size: 2.5rem; font-weight: 700; letter-spacing: .04em; margin: .5rem 0
 .tagline { margin: .6rem 0 2rem; color: rgba(255, 255, 255, .78); font-size: .95rem; letter-spacing: .06em; }
 form { width: 100%; max-width: 40rem; margin: 0 auto; }
 .input-group { display: flex; width: 100%; margin-bottom: 1rem; position: relative; }
-/* 实时校验提示与红框，不依赖提交后的 toast */
 .field-error {
   margin: -.65rem 0 .85rem; padding-left: 7.35rem;
   color: #fca5a5; font-size: .76rem; line-height: 1.4;
@@ -169,7 +175,19 @@ form { width: 100%; max-width: 40rem; margin: 0 auto; }
 }
 .form-select { cursor: pointer; }
 .form-select option { color: #0b1020; background: #fff; }
-/* 自定义下拉框：隐藏系统下拉，改用液态玻璃面板，避免各端原生样式不一致 */
+.custom-expiration {
+  display: flex; flex: 1 1 auto; min-width: 0; align-items: stretch;
+  margin-left: .35rem;
+}
+.custom-expiration .form-control {
+  flex: 1 1 auto; min-width: 0; width: auto;
+  border-radius: .35rem 0 0 .35rem;
+}
+.custom-expiration .custom-select { flex: 0 0 5.4rem; width: 5.4rem; }
+.custom-expiration .custom-select-trigger {
+  height: 100%; padding-left: .55rem; padding-right: .55rem;
+  border-left: 0; border-radius: 0 .35rem .35rem 0;
+}
 .native-select { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .custom-select { position: relative; flex: 1 1 auto; min-width: 0; text-align: left; }
 .custom-select-trigger {
@@ -192,8 +210,9 @@ form { width: 100%; max-width: 40rem; margin: 0 auto; }
 .custom-select.open .custom-select-chevron { transform: rotate(180deg); }
 .custom-select-menu {
   position: absolute; z-index: 60; top: calc(100% + .4rem); left: 0; right: 0;
+  display: flex; flex-direction: column;
   margin: 0; padding: .35rem; list-style: none;
-  max-height: min(17rem, 55vh); overflow: auto; overscroll-behavior: contain;
+  max-height: min(17rem, 55vh); overflow: hidden;
   background: rgba(10, 16, 32, .76); border: 1px solid rgba(255, 255, 255, .16); border-radius: .7rem;
   box-shadow: 0 1rem 2.4rem rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08);
   backdrop-filter: blur(24px) saturate(160%); -webkit-backdrop-filter: blur(24px) saturate(160%);
@@ -201,6 +220,15 @@ form { width: 100%; max-width: 40rem; margin: 0 auto; }
   transform: translateY(-.35rem) scale(.985); transform-origin: top center;
   transition: opacity .2s ease, transform .2s ease, visibility .2s;
 }
+.custom-select-list {
+  flex: 1 1 auto; min-height: 0;
+  overflow: auto; overscroll-behavior: contain;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .26) transparent;
+}
+.custom-select-list::-webkit-scrollbar { width: 6px; }
+.custom-select-list::-webkit-scrollbar-track { background: transparent; }
+.custom-select-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .26); border-radius: 99px; }
+.custom-select-list::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .38); }
 .custom-select.open .custom-select-menu { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
 .custom-select.up .custom-select-menu {
   top: auto; bottom: calc(100% + .4rem); transform-origin: bottom center;
@@ -215,7 +243,8 @@ form { width: 100%; max-width: 40rem; margin: 0 auto; }
   transition: background .16s ease, color .16s ease;
 }
 .custom-select-option:hover, .custom-select-option.active { background: rgba(56, 189, 248, .16); color: #e0f2fe; }
-.custom-select-option.selected { color: #7dd3fc; }
+.custom-select-option.selected { color: #7dd3fc; background: rgba(56, 189, 248, .28); }
+.custom-select-option.selected:hover, .custom-select-option.selected.active { background: rgba(56, 189, 248, .34); }
 .custom-select-option-text { display: flex; flex-direction: column; min-width: 0; }
 .custom-select-desc {
   margin-top: .15rem; color: rgba(255, 255, 255, .48);
@@ -283,6 +312,26 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 .contact { color: rgba(255, 255, 255, .72); font-size: .86rem; overflow-wrap: anywhere; }
 .contact a { color: #fcd34d; text-decoration: none; border-bottom: 1px dashed rgba(252, 211, 77, .45); }
 .contact a:hover { color: #fde68a; }
+/* 页脚徽章由访客浏览器异步加载；外框与站点玻璃风格一致，失败时由脚本整块隐藏 */
+.footer-badges {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: .5rem; margin-top: .85rem;
+}
+.footer-badge {
+  display: inline-flex; align-items: center; max-width: 100%;
+  padding: .24rem .4rem; border-radius: .5rem;
+  border: 1px solid transparent; background: transparent;
+  box-shadow: 0 0 0 rgba(0, 0, 0, 0);
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+/* 图片真正加载成功后才显示玻璃外框，避免加载中或失败时留下空框 */
+.footer-badge.is-loaded {
+  border-color: rgba(255, 255, 255, .16); background: rgba(8, 13, 28, .4);
+  box-shadow: 0 .3rem .8rem rgba(0, 0, 0, .14);
+  backdrop-filter: blur(12px) saturate(150%); -webkit-backdrop-filter: blur(12px) saturate(150%);
+}
+.footer-badge img { display: block; width: auto; height: auto; max-width: 100%; max-height: 20px; object-fit: contain; }
+.footer-badges[hidden], .footer-badge[hidden] { display: none; }
 .theme-toggle {
   width: 2.5rem; height: 2.5rem; display: grid; place-items: center;
   border-radius: .8rem; border: 1px solid rgba(255, 255, 255, .22);
@@ -317,7 +366,6 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 .theme-sun { display: none; }
 :root[data-theme="dark"] .theme-sun { display: block; }
 :root[data-theme="dark"] .theme-moon { display: none; }
-/* 使用帮助：内容较多时由内部滚动，标题固定，不把背景页面撑高 */
 .help-dialog {
   width: min(780px, calc(100vw - 1rem));
   max-height: min(90dvh, 920px);
@@ -350,7 +398,7 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 .help-close:hover { background: rgba(248, 113, 113, .2); transform: rotate(4deg); }
 .help-close:active { transform: scale(.92); }
 .help-close svg { width: 1rem; height: 1rem; }
-.help-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 1rem 1.1rem 1.4rem; }
+.help-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: 1rem 1.1rem 1.4rem; }
 .help-scroll::-webkit-scrollbar { width: 8px; }
 .help-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .2); border-radius: 99px; }
 .help-intro { margin: 0 0 .9rem; color: rgba(226, 232, 240, .82); font-size: .86rem; line-height: 1.65; }
@@ -380,7 +428,7 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 }
 .help-tab:hover { background: rgba(255, 255, 255, .12); color: #fff; transform: translateY(-1px); }
 .help-tab[aria-selected="true"] { background: rgba(245, 158, 11, .24); border-color: rgba(245, 158, 11, .55); color: #fde68a; }
-.help-tab:focus-visible, .help-copy:focus-visible, .help-close:focus-visible, .help-toggle:focus-visible, .history-toggle:focus-visible { outline: 2px solid #fcd34d; outline-offset: 2px; }
+.help-tab:focus-visible, .help-copy:focus-visible, .help-close:focus-visible, .help-toggle:focus-visible, .history-toggle:focus-visible, .help-deploy-link:focus-visible { outline: 2px solid #fcd34d; outline-offset: 2px; }
 .help-code-box { position: relative; margin-top: .45rem; }
 .help-code-panel[hidden] { display: none; }
 .help-code-box pre {
@@ -411,8 +459,27 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 .help-field span { color: rgba(226, 232, 240, .72); }
 .help-section code, .help-field span { overflow-wrap: anywhere; }
 .help-response pre { margin-top: .45rem; }
-/* 历史记录：按日期分组，卡片本身是按钮，点击回填首页表单 */
-.history-dialog { width: min(760px, calc(100vw - 1rem)); }
+.help-deploy { margin-top: 1.1rem; padding-top: 1rem; border-top: 1px solid rgba(255, 255, 255, .12); }
+.help-deploy-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; margin-top: .65rem; align-items: stretch; }
+.help-deploy-card { display: flex; flex-direction: column; }
+.help-deploy-card ol { flex: 1 1 auto; margin: .2rem 0 0; padding-left: 1.15rem; list-style: decimal; }
+.help-deploy-card li + li { margin-top: .25rem; }
+.help-deploy-title { margin: 0 0 .3rem; color: #fcd34d; font-size: .86rem; font-weight: 700; }
+.help-deploy-link {
+  display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
+  align-self: flex-start; min-height: 2.15rem; margin-top: .75rem; padding: .45rem .75rem;
+  border: 1px solid rgba(245, 158, 11, .45); border-radius: .55rem;
+  background: linear-gradient(135deg, rgba(245, 158, 11, .22), rgba(236, 72, 153, .18));
+  color: #fde68a; font-size: .76rem; font-weight: 700; line-height: 1.4; text-decoration: none;
+  transition: background .2s ease, border-color .2s ease, transform .15s ease, box-shadow .2s ease;
+}
+.help-deploy-link:hover {
+  border-color: rgba(252, 211, 77, .72); color: #fff;
+  background: linear-gradient(135deg, rgba(245, 158, 11, .34), rgba(236, 72, 153, .28));
+  transform: translateY(-1px); box-shadow: 0 .45rem 1rem rgba(245, 158, 11, .18);
+}
+.help-deploy-link:active { transform: scale(.97); }
+.help-deploy-link svg { flex: none; width: .95rem; height: .95rem; }
 .history-note {
   margin: 0 0 .9rem; padding: .55rem .7rem;
   border: 1px solid rgba(245, 158, 11, .24); border-radius: .55rem;
@@ -530,11 +597,17 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
   #input-container .form-control, #input-container .form-select { width: 100%; border-radius: 0 0 .35rem .35rem; }
   #input-container .custom-select { width: 100%; }
   #input-container .custom-select-trigger { border-radius: 0 0 .35rem .35rem; font-size: 16px; }
+  #input-container .custom-expiration { width: 100%; margin-left: 0; margin-top: .35rem; }
+  #input-container .custom-expiration .form-control { width: auto; border-radius: .35rem 0 0 .35rem; }
+  #input-container .custom-expiration .custom-select { flex: 0 0 5.2rem; width: 5.2rem; }
+  #input-container .custom-expiration .custom-select-trigger { border-radius: 0 .35rem .35rem 0; font-size: 16px; }
   #input-container textarea.form-control, textarea.form-control.standalone { border-radius: .35rem; }
   .field-error { padding-left: 0; margin-top: -.55rem; }
   .form-control, .form-select { font-size: 16px; }
   .result-actions { flex-direction: column; }
   .btn-success { width: 100%; }
+  .footer-badges { gap: .4rem; }
+  .footer-badge img { max-height: 18px; }
   body { background-attachment: scroll; }
   .help-dialog { width: calc(100vw - .7rem); max-height: 92dvh; border-radius: 1rem; }
   .help-shell { max-height: 92dvh; }
@@ -542,7 +615,8 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
   .help-scroll { padding: .8rem .8rem 1.1rem; }
   .history-cards { grid-template-columns: 1fr; }
   .history-card { padding: .65rem .7rem; }
-  .help-grid, .help-fields { grid-template-columns: 1fr; }
+  .help-grid, .help-fields, .help-deploy-grid { grid-template-columns: 1fr; }
+  .help-deploy-link { width: 100%; }
   .help-tabs { gap: .3rem; }
   .help-tab { padding: .38rem .58rem; font-size: .74rem; }
   .help-code-box pre { font-size: .72rem; padding-top: 2.2rem; }
@@ -583,10 +657,15 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
   background: rgba(255, 255, 255, .92); border-color: rgba(15, 23, 42, .12);
   box-shadow: 0 1rem 2.4rem rgba(15, 23, 42, .18);
 }
+:root[data-theme="light"] .custom-select-list { scrollbar-color: rgba(15, 23, 42, .28) transparent; }
+:root[data-theme="light"] .custom-select-list::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, .28); }
+:root[data-theme="light"] .custom-select-list::-webkit-scrollbar-thumb:hover { background: rgba(15, 23, 42, .4); }
 :root[data-theme="light"] .custom-select-option { color: #1e293b; }
 :root[data-theme="light"] .custom-select-option:hover,
 :root[data-theme="light"] .custom-select-option.active { background: rgba(2, 132, 199, .12); color: #075985; }
-:root[data-theme="light"] .custom-select-option.selected { color: #0369a1; }
+:root[data-theme="light"] .custom-select-option.selected { color: #0369a1; background: rgba(2, 132, 199, .2); }
+:root[data-theme="light"] .custom-select-option.selected:hover,
+:root[data-theme="light"] .custom-select-option.selected.active { background: rgba(2, 132, 199, .26); }
 :root[data-theme="light"] .custom-select-desc { color: rgba(15, 23, 42, .5); }
 :root[data-theme="light"] .custom-select-option:hover .custom-select-desc,
 :root[data-theme="light"] .custom-select-option.active .custom-select-desc { color: rgba(7, 89, 133, .75); }
@@ -597,6 +676,7 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 :root[data-theme="light"] .contact { color: #475569; }
 :root[data-theme="light"] .contact a { color: #b45309; border-bottom-color: rgba(180, 83, 9, .4); }
 :root[data-theme="light"] .contact a:hover { color: #92400e; }
+:root[data-theme="light"] .footer-badge.is-loaded { border-color: rgba(15, 23, 42, .1); background: rgba(255, 255, 255, .58); box-shadow: 0 .3rem .8rem rgba(15, 23, 42, .08); }
 :root[data-theme="light"] .theme-toggle {
   background: rgba(255, 255, 255, .62); border-color: rgba(15, 23, 42, .12); color: #475569;
 }
@@ -644,6 +724,17 @@ footer { margin-top: auto; padding: 2.5rem 0 1.5rem; }
 :root[data-theme="light"] .help-note {
   background: rgba(245, 158, 11, .1); color: #92400e;
 }
+:root[data-theme="light"] .help-deploy { border-top-color: rgba(15, 23, 42, .1); }
+:root[data-theme="light"] .help-deploy-title { color: #b45309; }
+:root[data-theme="light"] .help-deploy-link {
+  border-color: rgba(180, 83, 9, .32); color: #92400e;
+  background: linear-gradient(135deg, rgba(245, 158, 11, .16), rgba(147, 51, 234, .12));
+}
+:root[data-theme="light"] .help-deploy-link:hover {
+  border-color: rgba(180, 83, 9, .55); color: #78350f;
+  background: linear-gradient(135deg, rgba(245, 158, 11, .24), rgba(147, 51, 234, .18));
+  box-shadow: 0 .45rem 1rem rgba(180, 83, 9, .14);
+}
 :root[data-theme="light"] .help-scroll::-webkit-scrollbar-thumb { background: rgba(15, 23, 42, .2); }
 :root[data-theme="light"] .history-note {
   border-color: rgba(217, 119, 6, .22); background: rgba(245, 158, 11, .09); color: #92400e;
@@ -675,6 +766,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* 触屏设备统一 16px，避免 iOS/WebView 聚焦输入框时自动放大页面 */
 @media (pointer: coarse) {
   input, select, textarea, .custom-select-trigger { font-size: 16px !important; }
+  .help-deploy-link { min-height: 2.75rem; }
 }
 </style>
 </head>
@@ -739,10 +831,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
             <option value="1440" selected>1天</option>
             <option value="10080">1周</option>
             <option value="43200">1个月</option>
-            <option value="31536000">1年</option>
+            <option value="525600">1年</option>
             <option value="custom">自定义</option>
           </select>
-          <input type="number" class="form-control" id="expirationCustom" placeholder="1–5270400 分钟" min="1" max="5270400" step="1" inputmode="numeric" style="display:none;" aria-describedby="expirationCustom-error">
+          <div class="custom-expiration" id="expirationCustomWrap" style="display:none;">
+            <input type="number" class="form-control" id="expirationCustom" placeholder="1–3660" min="1" max="3660" step="1" inputmode="numeric" aria-describedby="expirationCustom-error">
+            <select class="form-select" id="expirationUnit" aria-label="时间单位">
+              <option value="1">分</option>
+              <option value="60">时</option>
+              <option value="1440" selected>天</option>
+              <option value="10080">周</option>
+              <option value="43200">月</option>
+              <option value="525600">年</option>
+            </select>
+          </div>
         </div>
         <p class="field-error" id="expirationCustom-error" aria-live="polite"></p>
         <div class="input-group">
@@ -774,6 +876,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   </main>
   <footer>
     ${safeContact ? `<div class="contact">联系站长：${contactIsEmail ? `<a href="mailto:${safeContact}">${safeContact}</a>` : `<span class="contact-value">${safeContact}</span>`}</div>` : ''}
+    ${(showIpBadge || showUaBadge) ? `<div class="footer-badges" role="group" aria-label="访客信息">
+      ${showIpBadge ? '<span class="footer-badge"><img src="/?id=svg" alt="IP 归属地" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>' : ''}
+      ${showUaBadge ? '<span class="footer-badge"><img src="/?id=ua" alt="浏览器信息" height="20" loading="lazy" decoding="async" referrerpolicy="no-referrer"></span>' : ''}
+    </div>` : ''}
   </footer>
 </div>
 
@@ -816,7 +922,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         </article>
         <article class="help-card">
           <h3>4. 有效期与阅后即焚</h3>
-          <p>有效期可选永久，也可以填写 1–5270400 分钟；过期后自动失效并清理。<strong>阅后即焚</strong>开启后，第一次成功访问就会删除内容，适合一次性信息。</p>
+          <p>有效期可选永久，也可以自定义数值并选择分、时、天、周、月、年；过期后自动失效并清理。<strong>阅后即焚</strong>开启后，第一次成功访问就会删除内容，适合一次性信息。</p>
         </article>
         <article class="help-card">
           <h3>5. 填写内容</h3>
@@ -885,6 +991,40 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         </div>
         <div class="help-note">其中命令里的变量 <code>IPadd</code>、<code>hz</code>、<code>mm</code> 里的值分别对应目标地址、后缀和密码，根据实际内容替换。</div>
       </section>
+
+      <section class="help-section help-deploy">
+        <h3>您也想要部署？</h3>
+        <p>这个站点运行在 Cloudflare Workers + D1 上，不需要自己的服务器。下面两种方式任选一种，部署完成后都建议立刻在后台修改默认管理员密码。</p>
+        <div class="help-deploy-grid">
+          <article class="help-card help-deploy-card">
+            <h4 class="help-deploy-title">方式一：一键部署</h4>
+            <ol>
+              <li>点击下方“一键部署”，按页面提示登录并授权 Cloudflare。</li>
+              <li>在部署页面的设置里修改变量 <code>ADMIN_USERNAME</code> 和 <code>ADMIN_PASSWORD</code> 的值，不要沿用默认密码。</li>
+              <li>D1 数据库无需手动创建，部署脚本会自动查找或创建同名 D1。若没有自动关联，Build command 填 <code>npm run build</code>，Deploy command 填 <code>npx wrangler deploy</code> 或 <code>npm run deploy</code>。</li>
+              <li>部署完成后在 Worker 的 Settings → Domains &amp; Routes → Add custom domain 绑定自己的域名，再打开 <code>/admin</code> 登录并修改密码。</li>
+            </ol>
+            <a class="help-deploy-link" href="https://deploy.workers.cloudflare.com/?url=https://github.com/lmq8267/short-url-cf" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5088 16.8447c.1475-.5068.0908-.9707-.1553-1.3154-.2246-.3164-.6045-.499-1.0615-.5205l-8.6592-.1123a.1559.1559 0 0 1-.1333-.0713c-.0283-.042-.0351-.0986-.021-.1553.0278-.084.1123-.1484.2036-.1562l8.7359-.1123c1.0351-.0489 2.1601-.8868 2.5537-1.9136l.499-1.3013c.0215-.0561.0293-.1128.0147-.168-.5625-2.5463-2.835-4.4453-5.5499-4.4453-2.5039 0-4.6284 1.6177-5.3876 3.8614-.4927-.3658-1.1187-.5625-1.794-.499-1.2026.119-2.1665 1.083-2.2861 2.2856-.0283.31-.0069.6128.0635.894C1.5683 13.171 0 14.7754 0 16.752c0 .1748.0142.3515.0352.5273.0141.083.0844.1475.1689.1475h15.9814c.0909 0 .1758-.0645.2032-.1553l.12-.4268zm2.7568-5.5634c-.0771 0-.1611 0-.2383.0112-.0566 0-.1054.0415-.127.0976l-.3378 1.1744c-.1475.5068-.0918.9707.1543 1.3164.2256.3164.6055.498 1.0625.5195l1.8437.1133c.0557 0 .1055.0263.1329.0703.0283.043.0351.1074.0214.1562-.0283.084-.1132.1485-.204.1553l-1.921.1123c-1.041.0488-2.1582.8867-2.5527 1.914l-.1406.3585c-.0283.0713.0215.1416.0986.1416h6.5977c.0771 0 .1474-.0489.169-.126.1122-.4082.1757-.837.1757-1.2803 0-2.6025-2.125-4.727-4.7344-4.727"/></svg>
+              <span>一键部署</span>
+            </a>
+          </article>
+          <article class="help-card help-deploy-card">
+            <h4 class="help-deploy-title">方式二：GitHub Fork 仓库部署</h4>
+            <ol>
+              <li>点击下方“GitHub 仓库”，先 Fork 到自己的 GitHub 账号。</li>
+              <li>进入 Cloudflare 控制台 <strong>Workers &amp; Pages → Create → Connect to Git</strong>，选择你 Fork 后的仓库。</li>
+              <li>Build command 填 <code>npm run build</code>，Deploy command 填 <code>npx wrangler deploy</code> 或 <code>npm run deploy</code>。</li>
+              <li>在 Worker 的 Variables and Secrets 中设置 <code>ADMIN_USERNAME</code>、<code>ADMIN_PASSWORD</code>；密码建议使用 Secret，不要写进公开仓库。</li>
+              <li>部署完成后绑定自定义域名，打开 <code>/admin</code> 登录并立刻修改密码。</li>
+            </ol>
+            <a class="help-deploy-link" href="https://github.com/lmq8267/short-url-cf" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23a11.5 11.5 0 0 1 3-.405c1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
+              <span>GitHub 仓库</span>
+            </a>
+          </article>
+        </div>
+      </section>
     </div>
   </div>
 </dialog>
@@ -930,10 +1070,23 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     showToast._timer = setTimeout(function () { toastEl.className = ''; }, 3600);
   }
 
+  // 页面滚动锁由加载遮罩、帮助弹窗、历史弹窗共用；
+  // 任一个仍打开就保持锁定，避免请求结束时把弹窗背后的页面提前解锁
+  // 旧浏览器没有 dialog.open 属性时用 open 特性兜底，保证降级路径也能锁住
+  function dialogIsOpen(dialog) {
+    return !!dialog && (dialog.open === true || dialog.hasAttribute('open'));
+  }
+  function syncPageScrollLock() {
+    var locked = overlay.classList.contains('show')
+      || dialogIsOpen(helpDialog)
+      || dialogIsOpen(historyDialog);
+    document.documentElement.classList.toggle('page-locked', locked);
+  }
+
   function setLoading(on) {
     overlay.classList.toggle('show', on);
     overlay.setAttribute('aria-hidden', on ? 'false' : 'true');
-    document.body.style.overflow = on ? 'hidden' : '';
+    syncPageScrollLock();
     if (on) {
       loadingHint.textContent = '';
       clearTimeout(setLoading._timer);
@@ -970,7 +1123,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     } else {
       // 极旧浏览器没有 dialog.close 时也要恢复页面滚动和焦点
       helpDialog.removeAttribute('open');
-      document.body.style.overflow = '';
+      syncPageScrollLock();
       helpToggle.focus();
     }
   }
@@ -980,13 +1133,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       if (helpDialog.open) return;
       if (typeof helpDialog.showModal === 'function') helpDialog.showModal();
       else helpDialog.setAttribute('open', '');
-      document.body.style.overflow = 'hidden';
+      syncPageScrollLock();
       var helpScroll = helpDialog.querySelector('.help-scroll');
       if (helpScroll) helpScroll.scrollTop = 0;
       setHelpTab('curl');
     });
     helpDialog.addEventListener('close', function () {
-      document.body.style.overflow = '';
+      syncPageScrollLock();
       helpToggle.focus();
     });
     helpDialog.addEventListener('click', function (event) {
@@ -1256,7 +1409,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     renderHistory();
     if (typeof historyDialog.showModal === 'function') historyDialog.showModal();
     else historyDialog.setAttribute('open', '');
-    document.body.style.overflow = 'hidden';
+    syncPageScrollLock();
     var scroll = historyDialog.querySelector('.history-scroll');
     if (scroll) scroll.scrollTop = 0;
   }
@@ -1267,7 +1420,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       historyDialog.close();
     } else {
       historyDialog.removeAttribute('open');
-      document.body.style.overflow = '';
+      syncPageScrollLock();
       if (historyToggle) historyToggle.focus();
     }
   }
@@ -1297,13 +1450,21 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
     var expiration = String(record.expiration || '');
     if (expiration && (!selectHasValue(expirationSelect, expiration) || expiration === 'custom')) {
+      var totalMinutes = Number(expiration);
+      var plan = Number.isFinite(totalMinutes) && totalMinutes > 0
+        ? bestExpirationUnit(totalMinutes)
+        : { unit: 1, amount: '' };
       setSelectValue(expirationSelect, 'custom');
-      expirationCustom.value = expiration;
+      expirationCustom.value = String(plan.amount);
       expirationCustom.disabled = false;
-      expirationCustom.style.display = '';
+      expirationCustomWrap.style.display = '';
+      expirationUnit.value = String(plan.unit);
+      expirationUnit.dispatchEvent(new Event('change', { bubbles: true }));
+      syncExpirationUnitLimit();
     } else {
       setSelectValue(expirationSelect, expiration);
       expirationCustom.value = '';
+      expirationCustomWrap.style.display = 'none';
     }
     setSelectValue(document.getElementById('burn_after_reading'), record.burnAfterReading === 'true' ? 'true' : 'false');
 
@@ -1357,7 +1518,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   if (historyDialog && historyToggle) {
     historyToggle.addEventListener('click', openHistoryDialog);
     historyDialog.addEventListener('close', function () {
-      document.body.style.overflow = '';
+      syncPageScrollLock();
       historyToggle.focus();
     });
     historyDialog.addEventListener('click', function (event) {
@@ -1405,7 +1566,13 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   var accessPasswordInput = document.getElementById('accessPassword');
   var userInput = document.getElementById('userInput');
   var expirationCustom = document.getElementById('expirationCustom');
+  var expirationUnit = document.getElementById('expirationUnit');
+  var expirationCustomWrap = document.getElementById('expirationCustomWrap');
   var expirationSelect = document.getElementById('expiration');
+  // 后端按分钟保存有效期，自定义数值需要按所选单位换算成分钟
+  var MAX_EXPIRATION_MINUTES = 5270400;
+  var EXPIRATION_UNIT_MINUTES = [525600, 43200, 10080, 1440, 60, 1];
+  var EXPIRATION_UNIT_LABELS = { '525600': '年', '43200': '月', '10080': '周', '1440': '天', '60': '小时', '1': '分钟' };
 
   function validateShortCode() {
     return validateLength(shortCodeInput, 'shortCode-error', { min: 1, max: 120, label: '后缀', trim: true });
@@ -1426,15 +1593,40 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       requiredMessage: '请输入内容',
     });
   }
+  function expirationUnitMinutes() {
+    return Number(expirationUnit.value) || 1;
+  }
+  function expirationUnitLabel() {
+    return EXPIRATION_UNIT_LABELS[String(expirationUnit.value)] || '分钟';
+  }
+  function customExpirationMinutes() {
+    return Number(expirationCustom.value) * expirationUnitMinutes();
+  }
+  function syncExpirationUnitLimit() {
+    var max = Math.floor(MAX_EXPIRATION_MINUTES / expirationUnitMinutes());
+    expirationCustom.max = String(max);
+    expirationCustom.placeholder = '1–' + max;
+  }
+  function bestExpirationUnit(totalMinutes) {
+    for (var i = 0; i < EXPIRATION_UNIT_MINUTES.length; i++) {
+      var unit = EXPIRATION_UNIT_MINUTES[i];
+      if (totalMinutes >= unit && totalMinutes % unit === 0) {
+        return { unit: unit, amount: totalMinutes / unit };
+      }
+    }
+    return { unit: 1, amount: totalMinutes };
+  }
   function validateCustomExpiration() {
     if (expirationSelect.value !== 'custom') return setFieldError(expirationCustom, 'expirationCustom-error', '');
     var value = expirationCustom.value.trim();
     var message = '';
     if (!/^\\d+$/.test(value)) {
-      message = '请输入 1–5270400 之间的整数分钟数';
+      message = '请输入有效的自定义时长';
     } else {
-      var minutes = Number(value);
-      if (minutes < 1 || minutes > 5270400) message = '请输入 1–5270400 之间的整数分钟数';
+      var minutes = Number(value) * expirationUnitMinutes();
+      if (minutes < 1 || minutes > MAX_EXPIRATION_MINUTES) {
+        message = '有效时长需在 1–' + Math.floor(MAX_EXPIRATION_MINUTES / expirationUnitMinutes()) + ' ' + expirationUnitLabel() + '之间';
+      }
     }
     return setFieldError(expirationCustom, 'expirationCustom-error', message);
   }
@@ -1449,7 +1641,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   bindField(accessPasswordInput, validateAccessPassword);
   bindField(userInput, validateContent);
   bindField(expirationCustom, validateCustomExpiration);
-  expirationSelect.addEventListener('change', validateCustomExpiration);
+  expirationSelect.addEventListener('change', function () {
+    syncExpirationUnitLimit();
+    // 刚切到自定义时输入框还是空的，先不提示错误，等用户输入或离开输入框再校验
+    if (this.value === 'custom') {
+      setFieldError(expirationCustom, 'expirationCustom-error', '');
+    } else {
+      validateCustomExpiration();
+    }
+  });
+  expirationUnit.addEventListener('change', function () {
+    syncExpirationUnitLimit();
+    if (expirationCustom.value.trim()) validateCustomExpiration();
+    else setFieldError(expirationCustom, 'expirationCustom-error', '');
+  });
 
   function validateForm() {
     var checks = [
@@ -1476,7 +1681,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     });
   }
 
-  // 把原生 select 包装成自定义下拉，保留原生节点作为取值来源，避免改动提交逻辑
   function initSelect(select) {
     if (!select || select.getAttribute('data-customized') === '1') return null;
     select.setAttribute('data-customized', '1');
@@ -1490,9 +1694,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
     var group = wrapper.closest('.input-group');
     var groupLabel = group ? group.querySelector('.input-group-text') : null;
-    var groupText = groupLabel ? groupLabel.textContent.replace(/\\s+/g, '') : '';
-    if (groupLabel) {
-      // 原来点击 label 会聚焦原生 select，现在改为打开自定义下拉
+    var ownLabel = select.getAttribute('aria-label') || '';
+    var groupText = ownLabel || (groupLabel ? groupLabel.textContent.replace(/\\s+/g, '') : '');
+    if (groupLabel && !ownLabel) {
       groupLabel.style.cursor = 'pointer';
       groupLabel.addEventListener('click', function () {
         trigger.focus();
@@ -1513,6 +1717,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     menu.className = 'custom-select-menu';
     menu.setAttribute('role', 'listbox');
     menu.setAttribute('aria-label', groupText || '选项');
+
+    var list = document.createElement('div');
+    list.className = 'custom-select-list';
+    list.setAttribute('role', 'presentation');
 
     var valueEl = trigger.querySelector('.custom-select-value');
     var optionEls = [];
@@ -1546,8 +1754,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       item.appendChild(check);
       item.addEventListener('click', function () { choose(index); });
       optionEls.push(item);
-      menu.appendChild(item);
+      list.appendChild(item);
     });
+
+    menu.appendChild(list);
 
     wrapper.appendChild(trigger);
     wrapper.appendChild(menu);
@@ -1578,7 +1788,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       wrapper.classList.add('open');
       trigger.setAttribute('aria-expanded', 'true');
       wrapper.classList.remove('up');
-      // 按上下可用空间决定展开方向与最大高度，避免移动端菜单超出屏幕
       var triggerRect = trigger.getBoundingClientRect();
       var maxMenu = Math.min(window.innerHeight * 0.55, 272);
       var below = window.innerHeight - triggerRect.bottom - 16;
@@ -1652,14 +1861,20 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   var typeControl = initSelect(typeSelect);
   initSelect(document.getElementById('expiration'));
   initSelect(document.getElementById('burn_after_reading'));
+  initSelect(document.getElementById('expirationUnit'));
+  syncExpirationUnitLimit();
 
   document.getElementById('expiration').addEventListener('change', function () {
     var custom = document.getElementById('expirationCustom');
+    var wrap = document.getElementById('expirationCustomWrap');
     var isCustom = this.value === 'custom';
-    custom.style.display = isCustom ? '' : 'none';
+    wrap.style.display = isCustom ? '' : 'none';
     custom.disabled = !isCustom;
     if (!isCustom) custom.value = '';
-    if (isCustom) custom.focus();
+    if (isCustom) {
+      syncExpirationUnitLimit();
+      custom.focus();
+    }
   });
 
   form.addEventListener('submit', function (event) {
@@ -1675,9 +1890,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     var accessPassword = document.getElementById('accessPassword').value;
     var type = document.getElementById('type').value;
     var expirationSelect = document.getElementById('expiration');
-    var expirationCustom = document.getElementById('expirationCustom');
     var burnAfterReading = document.getElementById('burn_after_reading').value;
-    var expiration = expirationSelect.value === 'custom' ? expirationCustom.value.trim() : expirationSelect.value;
+    var expiration = expirationSelect.value === 'custom' ? String(customExpirationMinutes()) : expirationSelect.value;
 
     document.getElementById('result').hidden = true;
     document.getElementById('qrBox').hidden = true;
@@ -1793,9 +2007,27 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   typeTrigger.addEventListener('focus', showTypeTip);
   typeTrigger.addEventListener('blur', hideTypeTip);
 
-  // 密码输入框固定明文显示，避免移动端聚焦时反复切换输入类型
+  // 归属地查询失败时 /?id=svg 返回 404，避免页脚留下破损图片图标；
+  // 图片加载成功后才给外框加玻璃样式，加载中和失败时不出现空框
+  Array.prototype.forEach.call(document.querySelectorAll('.footer-badge img'), function (img) {
+    function markBadgeLoaded() {
+      if (img.parentNode) img.parentNode.classList.add('is-loaded');
+    }
+    function hideBrokenBadge() {
+      var badge = img.parentNode;
+      if (badge) badge.hidden = true;
+      var group = document.querySelector('.footer-badges');
+      if (group && !group.querySelector('.footer-badge:not([hidden])')) group.hidden = true;
+    }
+    img.addEventListener('load', markBadgeLoaded);
+    img.addEventListener('error', hideBrokenBadge);
+    if (img.complete) {
+      if (img.naturalWidth > 0) markBadgeLoaded();
+      else hideBrokenBadge();
+    }
+  });
 
-  // 点击飘字（保留原版彩蛋效果）
+  // 点击飘字彩蛋效果
   var phraseIndex = 0;
   var phrases = ['富强', '民主', '文明', '和谐', '自由', '平等', '公正', '法治', '爱国', '敬业', '诚信', '友善'];
   document.addEventListener('click', function (event) {

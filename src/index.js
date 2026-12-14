@@ -203,6 +203,18 @@ function normalizeRestoreStats(raw) {
   };
 }
 
+/** 开关值兼容 JSON 布尔、1/0 和 true/false 文本；非法值回落到当前设置 */
+function parseToggle(value, fallback = true) {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'number') return value !== 0;
+  if (typeof value !== 'string') return fallback;
+  const text = value.trim().toLowerCase();
+  if (!text) return fallback;
+  if (['1', 'true', 'on', 'yes', 'show'].includes(text)) return true;
+  if (['0', 'false', 'off', 'no', 'hide', 'hidden'].includes(text)) return false;
+  return fallback;
+}
+
 /** 只恢复站点设置中的已知字段；旧备份没有 settings 时保持当前设置 */
 function normalizeRestoreSettings(raw) {
   if (raw === undefined || raw === null) return null;
@@ -212,6 +224,18 @@ function normalizeRestoreSettings(raw) {
   if (Object.prototype.hasOwnProperty.call(raw, 'siteName')) map.site_name = String(raw.siteName ?? '');
   if (Object.prototype.hasOwnProperty.call(raw, 'email')) map.email = String(raw.email ?? '');
   if (Object.prototype.hasOwnProperty.call(raw, 'img')) map.img = String(raw.img ?? '');
+  if (Object.prototype.hasOwnProperty.call(raw, 'show_ip_geo')) {
+    map.show_ip_geo = parseToggle(raw.show_ip_geo, true) ? '1' : '0';
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, 'showIpGeo')) {
+    map.show_ip_geo = parseToggle(raw.showIpGeo, true) ? '1' : '0';
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, 'show_browser')) {
+    map.show_browser = parseToggle(raw.show_browser, true) ? '1' : '0';
+  }
+  if (Object.prototype.hasOwnProperty.call(raw, 'showBrowser')) {
+    map.show_browser = parseToggle(raw.showBrowser, true) ? '1' : '0';
+  }
   return map;
 }
 
@@ -265,6 +289,8 @@ async function getSiteSettings(env) {
     siteName: saved.site_name !== undefined ? (saved.site_name || baseSiteName) : baseSiteName,
     email: saved.email !== undefined ? saved.email : baseEmail,
     img: saved.img !== undefined ? saved.img : baseImg,
+    showIpGeo: parseToggle(saved.show_ip_geo, true),
+    showBrowser: parseToggle(saved.show_browser, true),
   };
 }
 
@@ -423,6 +449,8 @@ async function handleAdminApi(request, env, session, url) {
         site_name: settings.siteName,
         email: settings.email,
         img: settings.img,
+        show_ip_geo: settings.showIpGeo ? '1' : '0',
+        show_browser: settings.showBrowser ? '1' : '0',
       },
     });
   }
@@ -453,6 +481,8 @@ async function handleAdminApi(request, env, session, url) {
       site_name: currentSettings.siteName,
       email: currentSettings.email,
       img: currentSettings.img,
+      show_ip_geo: currentSettings.showIpGeo ? '1' : '0',
+      show_browser: currentSettings.showBrowser ? '1' : '0',
     };
     let incomingSettings = null;
     let settingsConflict = null;
@@ -464,10 +494,16 @@ async function handleAdminApi(request, env, session, url) {
           ? settings.email : currentSettingsSnapshot.email,
         img: Object.prototype.hasOwnProperty.call(settings, 'img')
           ? settings.img : currentSettingsSnapshot.img,
+        show_ip_geo: Object.prototype.hasOwnProperty.call(settings, 'show_ip_geo')
+          ? settings.show_ip_geo : currentSettingsSnapshot.show_ip_geo,
+        show_browser: Object.prototype.hasOwnProperty.call(settings, 'show_browser')
+          ? settings.show_browser : currentSettingsSnapshot.show_browser,
       };
       if (incomingSettings.site_name !== currentSettingsSnapshot.site_name
           || incomingSettings.email !== currentSettingsSnapshot.email
-          || incomingSettings.img !== currentSettingsSnapshot.img) {
+          || incomingSettings.img !== currentSettingsSnapshot.img
+          || incomingSettings.show_ip_geo !== currentSettingsSnapshot.show_ip_geo
+          || incomingSettings.show_browser !== currentSettingsSnapshot.show_browser) {
         settingsConflict = { incoming: incomingSettings, existing: currentSettingsSnapshot };
       }
     }
@@ -701,9 +737,25 @@ async function handleAdminApi(request, env, session, url) {
       || '简短分享';
     const email = Array.from(String(body.email || '').trim()).slice(0, 120).join('');
     const img = String(body.img || '').trim().slice(0, 2000);
-    await saveSettings(env, { site_name: siteName, email, img });
-    await addAuditLog(env, 'settings', `更新站点设置（联系方式 ${email || '空'}，背景 ${img || '内置渐变'}）`, ip);
-    return jsonResponse({ ok: true, siteName, email, img });
+    const currentSettings = await getSiteSettings(env);
+    const showIpGeo = parseToggle(
+      Object.prototype.hasOwnProperty.call(body, 'showIpGeo') ? body.showIpGeo : body.show_ip_geo,
+      currentSettings.showIpGeo,
+    );
+    const showBrowser = parseToggle(
+      Object.prototype.hasOwnProperty.call(body, 'showBrowser') ? body.showBrowser : body.show_browser,
+      currentSettings.showBrowser,
+    );
+    await saveSettings(env, {
+      site_name: siteName,
+      email,
+      img,
+      show_ip_geo: showIpGeo ? '1' : '0',
+      show_browser: showBrowser ? '1' : '0',
+    });
+    await addAuditLog(env, 'settings',
+      `更新站点设置（联系方式 ${email || '空'}，背景 ${img || '内置渐变'}，页脚徽章 IP${showIpGeo ? '开' : '关'}/浏览器${showBrowser ? '开' : '关'}）`, ip);
+    return jsonResponse({ ok: true, siteName, email, img, showIpGeo, showBrowser });
   }
 
   if (path === '/admin/api/password' && request.method === 'POST') {
@@ -1239,6 +1291,8 @@ async function handleRoot(request, env, url) {
     email: settings.email,
     img: cssUrl(settings.img),
     origin: url.origin,
+    showIpGeo: settings.showIpGeo,
+    showBrowser: settings.showBrowser,
   }));
 }
 

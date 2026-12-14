@@ -365,7 +365,7 @@ result = await api({ longUrl: '第一行\n<b>第二行</b> & 😀', shortCode: '
 response = await call('/page1');
 html = await response.text();
 ok(response.status === 200 && html.includes('第一行') && html.includes('&lt;b&gt;第二行&lt;/b&gt; &amp; 😀')
-  && html.includes("id='content'") && html.includes('og:title'), 'page 类型应渲染模板并转义特殊字符');
+  && html.includes('id="content"') && html.includes('og:title'), 'page 类型应渲染模板并转义特殊字符');
 ok(String(response.headers.get('content-security-policy')).includes('sandbox'), 'page 类型也应使用 sandbox 隔离');
 
 result = await api({ longUrl: 'https://embed.test/', shortCode: 'iframe1', type: 'iframe' });
@@ -375,12 +375,13 @@ ok(response.status === 200 && html.includes('<iframe src="https://embed.test/"')
 response = await call('/iframe1', { headers: { 'User-Agent': 'curl/8.0' } });
 ok(response.status === 302 && response.headers.get('location') === 'https://embed.test/', 'curl 访问 iframe 应直接跳转');
 
-// 3.1 访问密码：同路径模态窗口、查询参数跳过、Cookie 与冷却
+// 3.1 访问密码：独立认证页、查询参数跳过、Cookie 与冷却
 result = await api({ longUrl: 'https://secret.test/path', shortCode: 'guard', password: 'editpw', accessPassword: 'open-sesame', type: 'link' });
 ok(result.response.status === 200, '创建带访问密码的短链成功');
 response = await call('/guard');
 html = await response.text();
-ok(response.status === 401 && html.includes('role="dialog"') && html.includes('name="access_password"'), '未验证应返回访问密码模态窗口');
+ok(response.status === 401 && html.includes('<main class="card"') && !html.includes('role="dialog"')
+  && html.includes('name="access_password"'), '未验证应返回访问密码认证页');
 response = await call('/guard?password=wrong');
 html = await response.text();
 ok(response.status === 401 && html.includes('访问密码不正确'), '错误访问密码应提示');
@@ -828,6 +829,35 @@ ok(result.response.status === 200 && result.data.email === '联系方式：示�
 response = await call('/');
 html = await response.text();
 ok(html.includes('contact-value">联系方式：示例-123 🎉 &lt;测试&gt;') && !html.includes('mailto:'), '任意联系方式应转义展示且不生成邮箱链接');
+
+// 页脚徽章开关：默认开启，分别控制 /?id=svg 与 /?id=ua
+const toggleBase = (await json('/admin/api/settings', withAuth)).data;
+ok(toggleBase.showIpGeo === true && toggleBase.showBrowser === true, '页脚 IP 和浏览器徽章应默认开启');
+const saveToggles = (showIpGeo, showBrowser) => json('/admin/api/settings', {
+  method: 'PUT',
+  ...withAuth,
+  body: JSON.stringify({
+    siteName: toggleBase.siteName,
+    email: toggleBase.email,
+    img: toggleBase.img,
+    showIpGeo,
+    showBrowser,
+  }),
+});
+result = await saveToggles(false, true);
+response = await call('/');
+html = await response.text();
+ok(result.response.status === 200 && !html.includes('src="/?id=svg"') && html.includes('src="/?id=ua"'),
+  '关闭 IP 徽章后首页只保留浏览器徽章');
+result = await saveToggles(false, false);
+response = await call('/');
+html = await response.text();
+ok(result.response.status === 200 && !html.includes('class="footer-badges"')
+  && !html.includes('src="/?id=svg"') && !html.includes('src="/?id=ua"'),
+  '两个开关都关闭后首页不输出页脚徽章');
+await saveToggles(true, true);
+const toggleRestored = (await json('/admin/api/settings', withAuth)).data;
+ok(toggleRestored.showIpGeo === true && toggleRestored.showBrowser === true, '页脚徽章开关应能重新开启');
 
 // 9. 操作日志
 result = await json('/admin/api/logs', withAuth);

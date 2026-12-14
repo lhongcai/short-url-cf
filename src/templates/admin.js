@@ -80,6 +80,10 @@ ${appHeadMeta({ siteName })}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { min-height: 100%; }
+/* 原生 dialog 打开时不会锁住页面滚动，滚轮落在遮罩上仍会滚动背后的控制台；
+   这里统一锁根节点，并预留滚动条槽位避免开关弹窗时页面横向抖动 */
+html { scrollbar-gutter: stable; }
+html.dialog-open, html.dialog-open body { overflow: hidden; }
 body {
   margin: 0;
   color: var(--text);
@@ -131,10 +135,14 @@ body::before {
 .brand > div { min-width: 0; overflow: hidden; }
 .logo {
   width: 2.55rem; height: 2.55rem; border-radius: .8rem; flex: none;
-  display: grid; place-items: center; color: #0b1020;
+  display: grid; place-items: center; color: #0b1020; text-decoration: none; cursor: pointer;
   background: linear-gradient(135deg, #fbbf24, #f97316);
   box-shadow: 0 .5rem 1.2rem rgba(249, 115, 22, .32);
+  transition: transform .18s ease, box-shadow .18s ease, filter .18s ease;
 }
+.logo:hover { transform: translateY(-1px); box-shadow: 0 .7rem 1.5rem rgba(249, 115, 22, .42); filter: brightness(1.05); }
+.logo:active { transform: scale(.94); }
+.logo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .logo svg { width: 1.4rem; height: 1.4rem; }
 .brand h1 { margin: 0; font-size: .98rem; font-weight: 800; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .brand p { margin: .16rem 0 0; color: var(--muted); font-size: .68rem; letter-spacing: .16em; text-transform: uppercase; }
@@ -151,7 +159,6 @@ body::before {
   box-shadow: 0 .45rem 1.15rem var(--btn-glow-hover);
 }
 .icon-btn:active { transform: scale(.95); }
-/* 滚动到一定距离后出现，避免一直遮挡表格内容 */
 .back-top {
   position: fixed; right: 1rem; right: max(1rem, env(safe-area-inset-right));
   bottom: 1.1rem; bottom: max(1.1rem, env(safe-area-inset-bottom));
@@ -304,9 +311,7 @@ thead th {
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--table-line); white-space: nowrap; user-select: none;
 }
-/* 垂直分隔线让列边界更清楚，斑马纹不会把整张表糊成一块 */
 thead th + th, tbody td + td { border-left: 1px solid var(--table-line); }
-/* 固定列宽，超长内容走跑马灯而不是把表格撑开 */
 #rules-table thead th:nth-child(1) { width: 3%; }
 #rules-table thead th:nth-child(2) { width: 15%; }
 #rules-table thead th:nth-child(3) { width: 9%; }
@@ -430,11 +435,17 @@ button, .code-link { touch-action: manipulation; }
 dialog {
   border: 0; padding: 0; background: transparent;
   width: min(650px, calc(100vw - 2rem));
+  margin: auto;
   max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
 }
 dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); }
 .dialog-card {
-  max-height: calc(100vh - 3rem); overflow: hidden;
+  display: flex; flex-direction: column;
+  max-height: calc(100vh - 3rem);
+  max-height: calc(100dvh - 3rem);
+  overflow: hidden;
   padding: 0;
   border-radius: 1.2rem;
   background: var(--glass-strong); border: 1px solid var(--border);
@@ -443,10 +454,16 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   animation: pop .26s cubic-bezier(.22, 1, .36, 1);
 }
-.dialog-scroll { max-height: calc(100vh - 7rem); overflow: auto; padding: .95rem 1.2rem 1.25rem; border-radius: 0 0 1rem 1rem; scrollbar-gutter: stable; }
+.dialog-scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto;
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+  padding: .95rem 1.2rem 1.25rem;
+  padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+  border-radius: 0 0 1rem 1rem; scrollbar-gutter: stable;
+}
 @keyframes pop { from { opacity: 0; transform: scale(.98); } to { opacity: 1; transform: none; } }
 .dialog-head {
-  position: relative; top: auto; z-index: 4;
+  position: relative; top: auto; z-index: 4; flex: 0 0 auto;
   display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem;
   margin: 0; padding: 1.15rem 1.2rem .75rem;
   background: var(--dialog-head-bg); border-bottom: 1px solid var(--border-soft);
@@ -457,20 +474,24 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
 .dialog-head h3 { margin: 0; font-size: 1.02rem; font-weight: 800; }
 .dialog-head p { margin: .22rem 0 0; color: var(--muted); font-size: .76rem; }
 #content-dialog { width: min(820px, calc(100vw - 1.4rem)); }
+#content-dialog .dialog-scroll { display: flex; flex-direction: column; overflow: hidden; }
 .content-view-meta {
+  flex: 0 0 auto;
   display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .7rem;
   margin: 0 0 .65rem; color: var(--muted); font-size: .74rem;
 }
 .content-view-text {
-  margin: 0; padding: .85rem 1rem; max-height: calc(100vh - 17rem);
+  flex: 0 1 auto; min-height: 0; min-width: 0; max-height: 100%;
+  margin: 0; padding: .85rem 1rem;
   overflow: auto; white-space: pre; overflow-wrap: normal; tab-size: 4;
   border: 1px solid var(--border); border-radius: .75rem; background: var(--table-bg);
   color: var(--text); font: .8rem/1.65 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .content-view-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#content-dialog .dialog-actions { flex: 0 0 auto; }
 @media (max-width: 860px) {
   #content-dialog { width: calc(100vw - 1.2rem); }
-  .content-view-text { max-height: calc(100vh - 15rem); font-size: .76rem; }
+  .content-view-text { font-size: .76rem; }
 }
 .dialog-actions { display: flex; justify-content: flex-end; gap: .55rem; margin-top: 1.1rem; flex-wrap: wrap; }
 .small { max-width: 26rem; margin: 0 auto; }
@@ -479,6 +500,39 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
 .form-stack { display: grid; grid-template-columns: 1fr; gap: .7rem; }
 .settings-form { transition: opacity .18s ease; }
 .settings-form.loading { opacity: .55; pointer-events: none; }
+/* 站点设置开关：整行可点，滑轨与滑块使用和按钮一致的玻璃高光 */
+.settings-switches { display: grid; gap: .55rem; margin-top: .9rem; }
+.switch-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  padding: .65rem .75rem; border: 1px solid var(--border); border-radius: .72rem;
+  background: var(--field); cursor: pointer;
+  transition: border-color .2s ease, background .2s ease, transform .15s ease;
+}
+.switch-row:hover { border-color: rgba(99, 102, 241, .3); background: var(--btn-bg-hover); }
+.switch-row:active { transform: scale(.995); }
+.switch-copy { min-width: 0; display: flex; flex-direction: column; gap: .16rem; text-align: left; }
+.switch-copy strong { color: var(--text); font-size: .8rem; font-weight: 700; }
+.switch-copy span { color: var(--muted); font-size: .67rem; line-height: 1.45; overflow-wrap: anywhere; }
+.switch-control { position: relative; flex: none; display: inline-flex; width: 2.75rem; height: 1.55rem; }
+.switch-control input { position: absolute; inset: 0; z-index: 2; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch-track {
+  position: absolute; inset: 0; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--hover);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, .16);
+  transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
+}
+.switch-thumb {
+  position: absolute; top: .18rem; left: .18rem; width: 1.17rem; height: 1.17rem;
+  border-radius: 50%; background: #f8fafc;
+  box-shadow: 0 .15rem .35rem rgba(15, 23, 42, .28);
+  transition: transform .25s cubic-bezier(.22, 1, .36, 1), background .25s ease;
+}
+.switch-control input:checked + .switch-track {
+  border-color: transparent; background: linear-gradient(135deg, #6366f1, #8b5cf6);
+  box-shadow: 0 .3rem .8rem rgba(99, 102, 241, .28);
+}
+.switch-control input:checked + .switch-track .switch-thumb { transform: translateX(1.22rem); }
+.switch-control input:focus-visible + .switch-track { outline: 2px solid var(--accent); outline-offset: 2px; }
 #backup-dialog { width: min(1080px, calc(100vw - 2rem)); }
 .backup-section { padding: .95rem 0; border-bottom: 1px solid var(--border); }
 .backup-section:first-child { padding-top: 0; }
@@ -565,7 +619,6 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
 .form-message { margin: .7rem 0 0; font-size: .8rem; line-height: 1.5; }
 .form-message.ok { color: var(--ok); }
 .form-message.error { color: var(--bad); }
-/* 字段级实时校验，避免只在提交时统一提示 */
 .field-error { margin: -.25rem 0 .55rem; color: var(--bad); font-size: .72rem; line-height: 1.4; }
 .field-error:empty { display: none; }
 .field.invalid input, .field.invalid textarea, .field.invalid select {
@@ -600,11 +653,11 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
 .field textarea { min-height: 6.5rem; resize: vertical; line-height: 1.5; }
 .field input[readonly] { opacity: .62; cursor: not-allowed; }
 .hintline { margin: .6rem 0 0; color: var(--muted); font-size: .72rem; line-height: 1.6; }
-.security-box { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px dashed var(--border); }
+.security-box { margin-top: .95rem; padding-top: .95rem; border-top: 1px solid var(--border); }
 .security-box h4 { margin: 0 0 .2rem; font-size: .88rem; font-weight: 800; }
 .log-list { display: flex; flex-direction: column; gap: .5rem; max-height: 55vh; overflow: auto; }
 .log-item {
-  display: grid; grid-template-columns: 9.6rem minmax(0, 1fr) auto; gap: .6rem; align-items: center;
+  display: grid; grid-template-columns: 9.6rem minmax(0, 1.5fr) minmax(0, 1fr); gap: .6rem; align-items: center;
   padding: .55rem .7rem; border-radius: .7rem;
   border: 1px solid var(--border); background: var(--field); font-size: .77rem;
 }
@@ -613,7 +666,8 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
 .log-main .marquee { flex: 1 1 auto; min-width: 0; text-align: left; }
 .log-item .time { color: var(--muted); font-variant-numeric: tabular-nums; }
 .log-item .detail { white-space: nowrap; word-break: normal; }
-.log-item .ip { color: var(--muted); font-family: ui-monospace, monospace; font-size: .72rem; }
+.log-item .ip { min-width: 0; color: var(--muted); font-family: ui-monospace, monospace; font-size: .72rem; }
+.log-item .ip .marquee { text-align: left; }
 .toast {
   position: fixed; left: 50%; top: max(1.1rem, env(safe-area-inset-top)); bottom: auto;
   transform: translate(-50%, -14px);
@@ -671,7 +725,6 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
   .search input { width: 100%; font-size: 16px; }
   select.filter { font-size: 16px; }
   .table-wrap { max-height: 68vh; padding: 0 .25rem; -webkit-overflow-scrolling: touch; }
-  /* 移动端保持真正的表格布局，横向滚动查看全部列，不再拆成卡片 */
   #rules-table { min-width: 1200px; table-layout: fixed; }
   #rules-table thead { display: table-header-group; }
   #rules-table thead tr { display: table-row; }
@@ -697,10 +750,10 @@ dialog::backdrop { background: rgba(3, 7, 18, .55); backdrop-filter: blur(7px); 
   .pages { flex-wrap: wrap; justify-content: center; }
   .log-item { grid-template-columns: 1fr; gap: .15rem; }
   .form-grid { grid-template-columns: 1fr; }
-  dialog { width: calc(100vw - 1.2rem); }
-  .dialog-card { padding: 0; border-radius: 1rem; }
+  dialog { width: calc(100vw - 1.2rem); max-height: calc(100vh - 1.2rem); max-height: calc(100dvh - 1.2rem); }
+  .dialog-card { padding: 0; border-radius: 1rem; max-height: calc(100vh - 1.2rem); max-height: calc(100dvh - 1.2rem); }
   .dialog-head { padding: .85rem 1rem .7rem; border-radius: 1rem 1rem 0 0; }
-  .dialog-scroll { max-height: calc(100vh - 6.2rem); padding: .85rem 1rem 1.1rem; }
+  .dialog-scroll { padding: .85rem 1rem 1.1rem; padding-bottom: max(1.1rem, env(safe-area-inset-bottom)); }
   .dialog-actions { justify-content: center; }
   .dialog-actions .btn { flex: 1 1 auto; }
   .stat-value { font-size: 1.55rem; }
@@ -725,9 +778,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 <div class="aurora" aria-hidden="true"><span></span><span></span><span></span></div>
 <header class="topbar">
   <div class="brand">
-    <span class="logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M10.5 13.5l3-3"/><path d="M8.5 10.5l-1 1a3.5 3.5 0 0 0 5 5l1-1"/><path d="M15.5 13.5l1-1a3.5 3.5 0 0 0-5-5l-1 1"/></svg>
-    </span>
+    <a class="logo" href="/" target="_blank" rel="noopener noreferrer" title="新窗口打开主页" aria-label="新窗口打开主页">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M10.5 13.5l3-3"/><path d="M8.5 10.5l-1 1a3.5 3.5 0 0 0 5 5l1-1"/><path d="M15.5 13.5l1-1a3.5 3.5 0 0 0-5-5l-1 1"/></svg>
+    </a>
     <div>
       <h1>${name} · 管理控制台</h1>
       <p>运行于 Cloudflare · Worker</p>
@@ -967,7 +1020,29 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         <input id="set-img" type="text" maxlength="2000" placeholder="留空使用内置艺术渐变背景" aria-describedby="set-img-error">
         <p class="field-error" id="set-img-error" aria-live="polite"></p>
       </div>
-      <p class="hintline">CF Worker里环境变量中的 EMAIL / IMG / SITE_NAME 是初始默认值，此处保存的配置优先级更高，<br>联系方式支持邮箱、电话、微信及任意文本，留空时首页不显示联系方式；<br>背景图建议使用国内可访问的 HTTPS 图片地址。</p>
+      <div class="settings-switches">
+        <label class="switch-row" for="set-show-ip-geo">
+          <span class="switch-copy">
+            <strong id="set-show-ip-geo-label">页脚显示 IP 归属地</strong>
+            <span id="set-show-ip-geo-desc">联系信息下方加载 /?id=svg 徽章</span>
+          </span>
+          <span class="switch-control">
+            <input id="set-show-ip-geo" type="checkbox" role="switch" aria-labelledby="set-show-ip-geo-label" aria-describedby="set-show-ip-geo-desc" checked>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </span>
+        </label>
+        <label class="switch-row" for="set-show-browser">
+          <span class="switch-copy">
+            <strong id="set-show-browser-label">页脚显示浏览器信息</strong>
+            <span id="set-show-browser-desc">联系信息下方加载 /?id=ua 徽章（设备与浏览器）</span>
+          </span>
+          <span class="switch-control">
+            <input id="set-show-browser" type="checkbox" role="switch" aria-labelledby="set-show-browser-label" aria-describedby="set-show-browser-desc" checked>
+            <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+          </span>
+        </label>
+      </div>
+      <p class="hintline">CF Worker里环境变量中的 EMAIL / IMG / SITE_NAME 是初始默认值，此处保存的配置优先级更高，<br>联系方式支持邮箱、电话、微信及任意文本，留空时首页不显示联系方式；<br>背景图建议使用国内可访问的 HTTPS 图片地址，<br>两个页脚的徽章开关默认开启，按访客实际请求信息生成。</p>
       <div class="dialog-actions">
         <button type="button" class="btn" data-close>取消</button>
         <button type="submit" class="btn danger" id="settings-save">保存设置</button>
@@ -1168,6 +1243,21 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   };
 
   function $(id) { return document.getElementById(id); }
+
+  // 原生 dialog 不会阻止页面滚动，需要手动锁定；嵌套弹窗（如操作日志里再查归属地）
+  // 只有全部关闭后才恢复，避免关掉上层弹窗时背后页面提前可滚动
+  function lockPageScroll() {
+    document.documentElement.classList.add('dialog-open');
+  }
+  function unlockPageScroll() {
+    if (!document.querySelector('dialog[open]')) document.documentElement.classList.remove('dialog-open');
+  }
+  function openDialog(dialog) {
+    if (!dialog || dialog.open) return;
+    dialog.showModal();
+    lockPageScroll();
+  }
+
   function icon(name, size) {
     return '<svg viewBox="0 0 24 24" width="' + (size || 15) + '" height="' + (size || 15) + '" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICONS[name] + '</svg>';
   }
@@ -1243,7 +1333,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     var email = $('set-email');
     var img = $('set-img');
     var siteOk = checkLength(siteName, 'set-site-name-error', { min: 1, max: 40, label: '站点名称' });
-    // 联系方式可以是邮箱、电话、微信或其他文本，只限制长度，不做格式校验
     var emailOk = checkLength(email, 'set-email-error', { min: 1, max: 120, label: '联系方式' });
     var imgOk = checkLength(img, 'set-img-error', { min: 1, max: 2000, label: '背景图地址' });
     var first = null;
@@ -1273,7 +1362,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     } else if (confirmValue.length > 200) {
       confirmMessage = '确认密码不能超过 200 位';
     } else if (next.value !== confirmValue) {
-      // 两次输入不一致时在输入过程中立即提示
       confirmMessage = '两次输入的新密码不一致';
     }
     var confirmOk = setFieldError(confirmInput, 'pwd-confirm-error', confirmMessage);
@@ -1296,7 +1384,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   var toastTimer = null;
   function toast(message, type) {
     var el = $('toast');
-    // 弹窗位于 top layer，普通 toast 会被遮住；打开弹窗时把 toast 移进弹窗
     var host = document.querySelector('dialog[open]') || document.body;
     if (el.parentElement !== host) host.appendChild(el);
     el.textContent = message;
@@ -1414,14 +1501,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     return { text: value, cls: 'warn' };
   }
 
-  // 最后更新时间沿用到期时间的徽章外观，空值用灰色占位
   function lastUpdateInfo(value) {
     return value
       ? { text: String(value), cls: 'info' }
       : { text: '—', cls: 'muted' };
   }
 
-  // 表头排序只在当前已加载的一页内进行，不再为了排序重新请求接口
   function sortRowsLocally() {
     var field = state.sort;
     var direction = state.order === 'asc' ? 1 : -1;
@@ -1437,7 +1522,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       if (ruleField === 'expiration' || ruleField === 'lastUpdate') {
         a = numericTime(left[ruleField]);
         b = numericTime(right[ruleField]);
-        // 永久或空值始终排在后面，避免升序时把无限期记录顶到最前
         if (a === null && b === null) return 0;
         if (a === null) return 1;
         if (b === null) return -1;
@@ -1453,7 +1537,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   }
 
   function marqueeHtml(inner) {
-    // 两份内容之间由 CSS 的 padding-right 形成首尾间隔，滚动时不会贴在一起
     return '<div class="marquee" data-marquee><div class="marquee-track"><span class="marquee-copy">'
       + inner + '</span></div></div>';
   }
@@ -1467,7 +1550,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       Array.prototype.forEach.call(track.querySelectorAll('.marquee-copy-clone'), function (node) { node.remove(); });
       wrapper.classList.remove('scrolling');
       track.style.animationDuration = '';
-      // 只有内容宽度超过单元格时才启用滚动，短内容保持居中静止
       var width = first.getBoundingClientRect().width;
       if (width <= wrapper.clientWidth + 1) return;
       var clone = first.cloneNode(true);
@@ -1496,11 +1578,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
     wrap.addEventListener('pointerdown', function (event) {
       if (event.pointerType === 'touch' || event.button !== 0) return;
-      // 点在容器本体时通常是原生滚动条或边缘，保留系统滚动条行为
       if (event.target === wrap) return;
       var rect = wrap.getBoundingClientRect();
       if (event.clientX - rect.left >= wrap.clientWidth || event.clientY - rect.top >= wrap.clientHeight) return;
-      // 按钮、链接和表单控件保留点击行为，不从这里开始拖拽
       if (event.target.closest('button, a, input, select, textarea, label')) return;
       pointerId = event.pointerId;
       startX = event.clientX;
@@ -1543,7 +1623,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       }
       wrap.classList.remove('dragging');
       if (moved) {
-        // 拖拽结束后浏览器仍会派发 click，需要吞掉一次，避免误触单元格里的按钮
         setTimeout(function () { suppressClick = false; }, 0);
       }
     }
@@ -1662,7 +1741,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     $('confirm-title').textContent = options.title || '确认操作';
     $('confirm-message').textContent = options.message || '确定要执行此操作吗？';
     $('confirm-ok').textContent = options.confirm || '确认';
-    $('confirm-dialog').showModal();
+    openDialog($('confirm-dialog'));
     return new Promise(function (resolve) { confirmResolve = resolve; });
   }
   function resolveConfirm(value) {
@@ -1896,7 +1975,12 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       + '</tr>';
   }
 
-  function settingsConflictValue(value) {
+  function settingsConflictValue(value, isFlag) {
+    if (isFlag) {
+      return value === '1' || value === true || value === 1
+        ? '<span class="badge ok">显示</span>'
+        : '<span class="badge muted">隐藏</span>';
+    }
     return value ? esc(value) : '<span class="badge muted">空</span>';
   }
 
@@ -1910,16 +1994,18 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     var incoming = conflict.incoming || {};
     var existing = conflict.existing || {};
     var rows = [
-      ['站点名称', 'site_name'],
-      ['联系方式', 'email'],
-      ['背景图', 'img'],
+      ['站点名称', 'site_name', false],
+      ['联系方式', 'email', false],
+      ['背景图', 'img', false],
+      ['页脚 IP 归属地', 'show_ip_geo', true],
+      ['页脚浏览器信息', 'show_browser', true],
     ];
     $('backup-settings-values').innerHTML = rows.map(function (row) {
       var key = row[1];
       var changed = (incoming[key] || '') !== (existing[key] || '');
       return '<tr' + (changed ? ' class="diff"' : '') + '><td>' + row[0] + '</td>'
-        + '<td>' + settingsConflictValue(incoming[key]) + '</td>'
-        + '<td>' + settingsConflictValue(existing[key]) + '</td></tr>';
+        + '<td>' + settingsConflictValue(incoming[key], row[2]) + '</td>'
+        + '<td>' + settingsConflictValue(existing[key], row[2]) + '</td></tr>';
     }).join('');
     $('backup-settings-diff').hidden = false;
   }
@@ -2078,11 +2164,10 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
   function openBackup() {
     resetRestoreForm();
-    $('backup-dialog').showModal();
+    openDialog($('backup-dialog'));
   }
 
 
-  // 删除/清理类操作只允许同时进行一个，避免连点造成重复请求
   var mutationLock = false;
   function runMutation(task) {
     if (mutationLock) return Promise.resolve();
@@ -2118,7 +2203,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     text.scrollTop = 0;
     text.scrollLeft = 0;
     var dialog = $('content-dialog');
-    if (!dialog.open) dialog.showModal();
+    openDialog(dialog);
   }
 
   function openEdit(rule) {
@@ -2134,7 +2219,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       ? String(rule.expiration).replace(' ', 'T').slice(0, 16)
       : '';
     $('edit-ip').value = rule.clientIP || '';
-    $('edit-dialog').showModal();
+    openDialog($('edit-dialog'));
     validateEditFields(false);
   }
 
@@ -2171,14 +2256,15 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   function openSettings() {
     var dialog = $('settings-dialog');
     var form = $('settings-form');
-    // 先打开弹窗再拉数据，避免网络请求让按钮看起来像卡住；加载期间禁用表单防止误提交
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) openDialog(dialog);
     form.classList.add('loading');
     form.setAttribute('aria-busy', 'true');
     api('/admin/api/settings').then(function (data) {
       $('set-site-name').value = data.siteName || '';
       $('set-email').value = data.email || '';
       $('set-img').value = data.img || '';
+      $('set-show-ip-geo').checked = data.showIpGeo !== false;
+      $('set-show-browser').checked = data.showBrowser !== false;
       validateSettingsFields(false);
     }).catch(function (error) {
       toast(error.message, 'error');
@@ -2197,7 +2283,9 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     var body = {
       siteName: $('set-site-name').value.trim(),
       email: email,
-      img: $('set-img').value.trim()
+      img: $('set-img').value.trim(),
+      showIpGeo: $('set-show-ip-geo').checked,
+      showBrowser: $('set-show-browser').checked
     };
     var button = $('settings-save');
     withBusy(button, '保存中...', function () {
@@ -2209,7 +2297,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
   }
 
   function openLogs() {
-    $('logs-dialog').showModal();
+    openDialog($('logs-dialog'));
     $('log-list').innerHTML = '<div class="empty">加载中…</div>';
     api('/admin/api/logs').then(function (data) {
       var rows = data.logs || [];
@@ -2225,7 +2313,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
           + '<span class="time">' + esc(row.createdAt) + '</span>'
           + '<div class="log-main"><span class="badge info">' + esc(ACTION_LABELS[row.action] || row.action) + '</span>'
           + marqueeHtml('<span class="detail">' + esc(row.detail || '—') + '</span>') + '</div>'
-          + '<span class="ip">' + ip + '</span>'
+          + '<span class="ip">' + (row.ip ? marqueeHtml(ip) : '—') + '</span>'
           + '</div>';
       }).join('');
       setupMarquees();
@@ -2234,7 +2322,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     });
   }
 
-  // 成功结果只在当前页面缓存，减少重复点击造成的第三方接口消耗
   var geoCache = Object.create(null);
   var geoState = { key: '', kind: 'code', value: '', seq: 0, loading: false };
 
@@ -2257,7 +2344,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     geoState.kind = kind;
     geoState.value = value;
     geoState.seq++;
-    if (!$('geo-dialog').open) $('geo-dialog').showModal();
+    if (!$('geo-dialog').open) openDialog($('geo-dialog'));
     if (cached) {
       geoState.loading = false;
       showGeoState('result', cached);
@@ -2458,7 +2545,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     });
     var backupDropzone = $('backup-dropzone');
     backupDropzone.addEventListener('click', function (event) {
-      // 文件输入被程序化点击后事件会冒泡回来，必须拦截，否则会重复打开选择框
       if (event.target === $('backup-file')) return;
       $('backup-file').click();
     });
@@ -2543,7 +2629,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       } else if (action === 'edit') {
         openEdit(rule);
       } else if (action === 'geo') {
-        // 表格显示真实 IP，点击时阻止链接跳转，改为弹窗查询
         event.preventDefault();
         openGeo(rule.shortCode);
       } else if (action === 'delete') {
@@ -2603,10 +2688,8 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
       openGeo(link.getAttribute('data-ip'), false, 'ip');
     });
     $('geo-dialog').addEventListener('close', function () {
-      // 关闭后丢弃尚未返回的查询结果，避免旧请求回写新打开的弹窗
       geoState.seq++;
       geoState.loading = false;
-      // 弹窗关闭后焦点会回到 IP 链接，主动移除焦点并重新计算滚动状态
       var active = document.activeElement;
       if (active && active.closest && active.closest('#tbody [data-marquee]')) active.blur();
       setupMarquees();
@@ -2636,6 +2719,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     });
 
     document.querySelectorAll('dialog').forEach(function (dialog) {
+      dialog.addEventListener('close', unlockPageScroll);
       dialog.addEventListener('click', function (event) {
         if (event.target === dialog) dialog.close();
       });
@@ -2646,8 +2730,6 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
         if (dialog) dialog.close();
       });
     });
-
-    // 后台密码输入框固定明文显示，不再在聚焦/失焦时切换输入类型
 
     var marqueeResizeTimer = null;
     window.addEventListener('resize', function () {

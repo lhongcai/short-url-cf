@@ -190,7 +190,12 @@ export async function verifySession(request, env) {
   if (!row) return null;
   const now = Date.now();
   if (!(row.expires_at > now)) {
-    await deleteSession(env, tokenHash);
+    // 过期清理只是收尾工作；D1 写失败也按未登录处理，避免旧 Cookie 把 /admin 打成 500
+    try {
+      await deleteSession(env, tokenHash);
+    } catch (error) {
+      console.warn('清理过期会话失败，按未登录处理:', error);
+    }
     return null;
   }
   if (sessionBindsIp(env) && row.ip && row.ip !== clientIp(request)) {
@@ -198,8 +203,13 @@ export async function verifySession(request, env) {
   }
   if (now - (row.last_seen_at || 0) > 60 * 1000) {
     const expiresAt = now + sessionTtlMs(env);
-    await touchSession(env, tokenHash, now, expiresAt);
-    row.expires_at = expiresAt;
+    // 活跃时间是节流续期，写失败时保留已有有效会话，不因一次 D1 抖动返回 500
+    try {
+      await touchSession(env, tokenHash, now, expiresAt);
+      row.expires_at = expiresAt;
+    } catch (error) {
+      console.warn('刷新会话活跃时间失败，本次会话继续有效:', error);
+    }
   }
   return { username: row.username, tokenHash, expiresAt: row.expires_at };
 }

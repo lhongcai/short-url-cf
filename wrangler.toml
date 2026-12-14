@@ -1,15 +1,18 @@
 name = "short-url-cf"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
-workers_dev = true
+workers_dev = false
+preview_urls = false
 
 # 运行日志
 [observability]
 enabled = false
+invocation_logs = false
+persist = false
 
 [vars]
 SITE_NAME = "简短分享"
-# 联系站长邮箱，默认留空；为空时首页不展示联系信息
+# 联系站长的方式，默认留空；为空时首页不展示联系信息
 EMAIL = ""
 # 留空使用 Worker 内置的艺术渐变背景；也可填 https 图片地址
 IMG = ""

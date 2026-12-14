@@ -1,7 +1,23 @@
 // D1 数据访问层：规则、统计、设置、登录限流、操作日志
 import { bjDate, bjDateTime, truncate } from './utils.js';
 
-const SETTINGS_KEYS = new Set(['email', 'img', 'site_name']);
+const SETTINGS_KEYS = new Set(['email', 'img', 'site_name', 'show_ip_geo', 'show_browser']);
+
+// 首次初始化及旧库升级需要执行的 DDL；已有完整结构时不再重复执行写操作
+const SCHEMA_OBJECTS = [
+  'rules',
+  'stats',
+  'settings',
+  'login_attempts',
+  'admin_users',
+  'admin_sessions',
+  'audit_logs',
+  'idx_rules_last_update',
+  'idx_rules_expiration',
+  'idx_sessions_username',
+  'idx_sessions_expires',
+  'idx_audit_logs_created',
+];
 
 // isolate 内只初始化一次；部署后第一个请求会自动建表，用户忘记执行 schema.sql 也能跑起来
 let schemaPromise = null;
@@ -9,6 +25,17 @@ let schemaPromise = null;
 export function ensureSchema(env) {
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      // 每个新 isolate 的首个请求都会走到这里。先只读检查结构，避免长时间无访问后
+      // 冷启动时每个请求都跑一遍 DDL 写事务；D1 写操作偶发失败时不再让页面 500。
+      const { results: existing } = await env.DB
+        .prepare("SELECT name FROM sqlite_master WHERE type IN ('table', 'index')")
+        .all();
+      const existingNames = new Set((existing || []).map((row) => row.name));
+      const hasAllObjects = SCHEMA_OBJECTS.every((name) => existingNames.has(name));
+      const { results: existingRuleColumns } = await env.DB.prepare('PRAGMA table_info(rules)').all();
+      const columnNames = new Set((existingRuleColumns || []).map((column) => column.name));
+      if (hasAllObjects && columnNames.has('access_password') && columnNames.has('version')) return;
+
       const tables = [
         `CREATE TABLE IF NOT EXISTS rules (
           code TEXT PRIMARY KEY,

@@ -169,7 +169,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 </style>
 </head>
 <body>
-<main class="card" role="dialog" aria-modal="true" aria-labelledby="access-title">
+<main class="card" aria-labelledby="access-title">
   ${themeToggleMarkup()}
   <div class="brand">
     <span class="logo" aria-hidden="true">
@@ -184,14 +184,14 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/></svg>
     <span>${message}</span>
   </div>
-  <form method="post" action="${formAction}" id="access-form" autocomplete="off">
+  <form method="post" action="${formAction}" id="access-form" autocomplete="off" aria-describedby="access-hint">
     <div class="field">
       <label for="access-password">访问密码</label>
       <input id="access-password" name="access_password" type="text" required autofocus placeholder="请输入访问密码">
     </div>
     <button class="submit" id="submit" type="submit">查看内容</button>
   </form>
-  <p class="hint">验证成功后将记住 7 天，无需重复输入。</p>
+  <p class="hint" id="access-hint">验证成功后将记住 7 天，无需重复输入。</p>
 </main>
 <script>
 (function () {

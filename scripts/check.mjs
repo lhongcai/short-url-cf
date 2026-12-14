@@ -160,6 +160,28 @@ const home = renderHome({
 ok(!home.includes('cdnjs') && !home.includes('bootstrap'), '首页不应依赖外部 CDN');
 ok(home.includes("url('/bg.svg')"), '背景应替换');
 ok(home.includes('owner@example.com') && home.includes('联系站长：'), '邮箱应替换并以“联系站长”展示');
+ok(home.includes('class="footer-badges"') && home.includes('src="/?id=svg"') && home.includes('src="/?id=ua"'),
+  '首页页脚默认显示 IP 归属地和浏览器徽章');
+const homeNoIpBadge = renderHome({
+  siteName: '简短分享',
+  email: '',
+  img: '/bg.svg',
+  origin: 'https://s.example.com',
+  showIpGeo: false,
+  showBrowser: true,
+});
+ok(!homeNoIpBadge.includes('src="/?id=svg"') && homeNoIpBadge.includes('src="/?id=ua"'),
+  '关闭 IP 归属地开关后只保留浏览器徽章');
+const homeNoUaBadge = renderHome({
+  siteName: '简短分享',
+  email: '',
+  img: '/bg.svg',
+  origin: 'https://s.example.com',
+  showIpGeo: true,
+  showBrowser: false,
+});
+ok(homeNoUaBadge.includes('src="/?id=svg"') && !homeNoUaBadge.includes('src="/?id=ua"'),
+  '关闭浏览器开关后只保留 IP 归属地徽章');
 ok(home.includes('radial-gradient') && home.includes('has-custom-bg'), '日间默认背景应使用彩色渐变并保留自定义背景分支');
 ok(home.includes('id="help-toggle"') && home.includes('id="help-dialog"')
   && home.includes('data-help-tab="curl"') && home.includes('curl -Lk')
@@ -194,11 +216,18 @@ ok(admin.includes('thead th + th, tbody td + td') && admin.includes('--table-bg'
 ok(!admin.includes('id="sort"') && !admin.includes('sort-order') && admin.includes('data-sort="code"'), '排序标识应放在表头并移除工具栏箭头按钮');
 ok(admin.includes('form-stack') && admin.includes('password-message'), '修改密码应逐行排列并有结果提示');
 ok(admin.includes('pwd-confirm-error') && admin.includes('edit-long-url-error') && admin.includes('set-email-error'), '后台模态输入应有实时校验提示');
+ok(admin.includes('id="set-show-ip-geo" type="checkbox" role="switch"')
+  && admin.includes('aria-describedby="set-show-ip-geo-desc" checked>')
+  && admin.includes('id="set-show-browser" type="checkbox" role="switch"')
+  && admin.includes('aria-describedby="set-show-browser-desc" checked>')
+  && admin.includes("showIpGeo: $('set-show-ip-geo').checked")
+  && admin.includes("showBrowser: $('set-show-browser').checked"),
+  '后台站点设置应提供两个默认开启的页脚徽章开关并提交状态');
 ok(admin.includes('id="back-top"'), '后台应提供动态回到顶部按钮');
 ok(admin.includes('--dialog-head-bg: linear-gradient') && admin.includes('scrollbar-gutter: stable')
   && admin.includes('.toolbar .btn#btn-select') && admin.includes('.settings-form.loading'),
   '后台弹窗标题应使用彩色玻璃背景，滚动条应预留空间，多选按钮应有背景');
-ok(admin.includes('移动端保持真正的表格布局') && admin.includes('#rules-table { min-width: 1200px; table-layout: fixed; }')
+ok(admin.includes('#rules-table { min-width: 1200px; table-layout: fixed; }')
   && admin.includes('#rules-table tbody td::before { content: none; display: none; }'),
   '移动端表格应保持表格布局并支持横向滚动');
 ok(admin.includes('function sortRowsLocally') && admin.includes('sortRowsLocally();')
@@ -239,11 +268,13 @@ ok(login.includes('theme-toggle') && login.includes('su_theme'), '登录页应�
 ok(login.includes('SameSite') === false, '登录页不应泄露 cookie 细节');
 ok(login.includes('/apple-touch-icon.png'), '登录页应包含触屏图标');
 
-// 访问密码模态窗口
+// 访问密码独立认证页（不是覆盖式模态框）
 const access = renderAccess({ siteName: '简短分享', error: '访问密码不正确', action: '/abc' });
-ok(access.includes('access_password') && access.includes('role="dialog"')
+ok(access.includes('access_password') && access.includes('<main class="card" aria-labelledby="access-title">')
+  && !access.includes('role="dialog"') && !access.includes('aria-modal')
+  && access.includes('aria-describedby="access-hint"') && access.includes('id="access-hint"')
   && access.includes('name="access_password" type="text"') && !access.includes('type="password"'),
-  '访问密码应使用当前后缀上的模态窗口并固定明文');
+  '访问密码应为独立认证页的 main 地标，不能声明为模态框，并固定明文');
 ok(access.includes('访问密码不正确') && access.includes('action="/abc"'), '访问密码应显示错误并提交回当前路径');
 ok(access.includes('theme-toggle') && access.includes('su_theme'), '访问密码页应支持主题切换');
 ok([home, admin, login, access].every((html) => html.includes('@media (pointer: coarse)') && html.includes('font-size: 16px !important')), '触屏输入框应固定 16px，避免聚焦时自动缩放');
@@ -260,6 +291,10 @@ for (const [name, html] of [['首页', home], ['后台', admin], ['登录页', l
 // page/iframe/OG 行为
 const page = pageTemplate().replace(/\{长内容\}/g, '<b>hi</b>');
 ok(page.includes('<b>hi</b>') && !page.includes('{长内容}'), 'page 应替换长内容');
+ok(page.includes('class="content-lines"') && page.includes("row.className = 'line-row'")
+  && page.includes('line-no') && page.includes('buildLines')
+  && !page.includes('getClientRects'),
+  'page 应使用一行一个 DOM 行显示行号，不再用 Range 测量');
 ok(pageTemplate('测试站').includes('<title>测试站</title>'), 'page 标题应使用站点名称');
 const iframe = iframeTemplate().replace(/\{套娃地址\}/g, escapeHtml('https://example.com/?a=1&b=2'));
 ok(iframe.includes('src="https://example.com/?a=1&amp;b=2"'), 'iframe 应替换并转义地址');

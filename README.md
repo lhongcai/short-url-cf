@@ -65,7 +65,7 @@
 
 ## 部署
 
-有两种方式。第一次部署建议先把管理员账号和密码准备好。
+有两种方式。第一次部署建议先准备好 Cloudflare 帐号以及在里面绑定好域名。
 
 ### 方式一：无需 Fork
 
@@ -83,7 +83,7 @@
 
 ### 方式二：Fork 后部署
 
-1. 打开 [short-url-cf](https://github.com/lmq8267/short-url-cf)，点击右上角 **Fork**，把仓库复制到自己的 GitHub 账号。
+1. 打开 [short-url-cf](https://github.com/lmq8267/short-url-cf)，点击右上角 **Fork**，把仓库复制到自己的 GitHub 账号里。
 2. 在 Cloudflare 控制台进入 **Workers & Pages**，选择 **Create → Connect to Git**，连接你 Fork 后的仓库。
 3. 构建和部署命令填：
    - Build command：`npm run build`
@@ -91,17 +91,6 @@
    - 或者 Deploy command 直接填：`npm run deploy`
 4. 在 Worker 的环境变量中设置管理员账号和密码。`ADMIN_PASSWORD` 推荐使用加密变量，不要直接写进公开仓库。
 5. 等待部署完成，然后绑定自定义域名。
-
-如果你习惯在本地部署，也可以这样操作：
-
-```bash
-git clone https://github.com/lmq8267/short-url-cf.git
-cd short-url-cf
-npm install
-npx wrangler login
-npx wrangler secret put ADMIN_PASSWORD
-npm run deploy
-```
 
 本地开发可以使用：
 
@@ -138,9 +127,8 @@ https://你的域名/admin
 
 管理员账号也可以这样设置：
 
-- 在 `wrangler.toml` 的 `[vars]` 中修改 `ADMIN_USERNAME` / `ADMIN_PASSWORD`
+- 在项目里的 `wrangler.toml` 的 `[vars]` 中修改 `ADMIN_USERNAME` / `ADMIN_PASSWORD`
 - 或者在 Cloudflare Worker 的 **Settings → Variables and Secrets** 中修改
-- 密码更推荐使用 `npx wrangler secret put ADMIN_PASSWORD`
 
 注意：这些变量主要用于**第一次创建管理员账号**。账号已经存在后，再改环境变量不会自动修改数据库里的密码，请直接在后台「账号安全」中修改。
 
@@ -152,11 +140,7 @@ ADMIN_USERNAME = "your-name"
 ADMIN_PASSWORD = "change-this-password"
 ```
 
-不要把真实密码提交到公开仓库。更安全的做法是保留 `ADMIN_USERNAME` 在 `[vars]` 中，把密码放到加密变量：
-
-```bash
-npx wrangler secret put ADMIN_PASSWORD
-```
+不要把真实密码提交到公开仓库。
 
 ## 配置项
 
@@ -173,6 +157,8 @@ npx wrangler secret put ADMIN_PASSWORD
 | `PBKDF2_ITERATIONS` | `100000` | 密码哈希迭代次数，范围 10000–600000 |
 
 > 免费计划如果登录时出现 Worker CPU 超限（1102 错误），可以把 `PBKDF2_ITERATIONS` 调到 `10000`，或者升级到付费计划。
+
+> 后台「站点设置」里的「页脚显示 IP 归属地」和「页脚显示浏览器信息」默认开启，分别对应首页页脚的 `/?id=svg` 与 `/?id=ua` 徽章。关闭后首页不再输出对应图片，也不影响短链和查询接口。
 
 ## 怎么使用
 
@@ -196,7 +182,7 @@ npx wrangler secret put ADMIN_PASSWORD
 | `page` | 套用站点排版模板展示内容，内容不会被当成 HTML 执行 |
 | `iframe` | 在当前页面中嵌入目标网页；用 curl 或 wget 访问时直接跳转 |
 
-后缀可以留空，系统会随机生成 8 位；也可以自己填写。后缀密码至少 4 位，访问密码至少 4 位，都可以留空。生成成功后会显示短链接和二维码。
+后缀可以留空，系统会随机生成 8 位；也可以自己填写。后缀密码和访问密码也可以留空。生成成功后会显示短链接和二维码。
 
 首页右上角还有历史记录，会保存当前浏览器最近 40 条成功生成的记录。
 
@@ -240,7 +226,7 @@ Content-Type: application/json
 | `type` | 是 | `link`、`text`、`html`、`page` 或 `iframe` |
 | `expiration` | 否 | 有效期分钟数，留空永久；支持负数，主要用于测试立即过期 |
 | `burn_after_reading` | 否 | 设为 `true` 时，第一次访问后删除 |
-| `password` | 否 | 后缀密码，至少 4 位；修改已有后缀时必须提供正确密码 |
+| `password` | 否 | 后缀密码，至少 4 位；留空表示不设置；填写后修改已有后缀时必须提供正确密码 |
 | `accessPassword` | 否 | 访问密码，至少 4 位；留空表示不设置；也兼容 `access_password` |
 
 补充说明：
