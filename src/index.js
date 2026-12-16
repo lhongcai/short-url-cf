@@ -64,6 +64,7 @@ import {
   clearLoginFailures,
   isSameOriginMutation,
   SECURE_PAGE_HEADERS,
+  ACCESS_PAGE_HEADERS,
   withSessionCookie,
   withClearedSession,
   maybePruneSessions,
@@ -320,8 +321,8 @@ function ensureAdminAccount(env) {
   return bootstrapPromise;
 }
 
-function withSecurePageHeaders(response) {
-  for (const [key, value] of Object.entries(SECURE_PAGE_HEADERS)) {
+function withSecurePageHeaders(response, headers = SECURE_PAGE_HEADERS) {
+  for (const [key, value] of Object.entries(headers)) {
     response.headers.set(key, value);
   }
   return response;
@@ -961,12 +962,14 @@ function websocketTarget(target) {
   return 'ws://' + target;
 }
 
-/** 访问密码参数只用于本站验证，转发给目标地址前必须移除，避免泄露 */
-function stripAccessSearch(search) {
-  const params = new URLSearchParams(search);
-  params.delete('password');
-  params.delete('pwd');
-  const text = params.toString();
+/** 只移除值等于访问密码的 password/pwd 参数，避免访问密码泄露；值不同的同名参数属于目标地址自身业务参数，原样保留 */
+function stripAccessSearch(search, password) {
+  const result = new URLSearchParams();
+  for (const [key, value] of new URLSearchParams(search)) {
+    if ((key === 'password' || key === 'pwd') && value === password) continue;
+    result.append(key, value);
+  }
+  const text = result.toString();
   return text ? '?' + text : '';
 }
 
@@ -984,6 +987,27 @@ function accessCookie(request, name, token) {
   return `${name}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure}`;
 }
 
+/** 验证成功后的同源 303 跳转并刷新访问 Cookie，供首次验证与重复提交复用 */
+async function accessVerifiedRedirect(request, url, cookieName, code, password) {
+  const location = url.pathname + stripAccessSearch(url.search, password);
+  const response = new Response(null, {
+    status: 303,
+    headers: { Location: location, 'Cache-Control': 'no-store' },
+  });
+  response.headers.append('Set-Cookie', accessCookie(request, cookieName, await accessToken(code, password)));
+  return response;
+}
+
+/** 识别访问密码页表单（使用 clone 读取，避免消费后续普通 POST 代理需要的原始请求体） */
+async function isAccessVerifyForm(request) {
+  try {
+    const form = await request.clone().formData();
+    return String(form.get('access_verify') || '') === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 访问密码校验：返回 null 表示放行；返回 Response 表示应直接输出验证页或跳转。
  * 支持 ?password= / ?pwd= 跳过输入页，也支持验证成功后 7 天 Cookie。
@@ -996,12 +1020,21 @@ async function handleAccessGate(request, env, url, rule, code) {
   const queryPasswords = url.searchParams.getAll('password').concat(url.searchParams.getAll('pwd'));
   if (queryPasswords.includes(password)) return null;
   const token = getCookie(request, cookieName);
-  if (token && token === await accessToken(code, password)) return null;
-
-  const keys = ['access-ip:' + clientIp(request) + ':' + code, 'access-code:' + code];
+  const verified = !!(token && token === await accessToken(code, password));
   const contentType = request.headers.get('Content-Type') || '';
   const formPost = request.method === 'POST' &&
     /application\/x-www-form-urlencoded|multipart\/form-data/i.test(contentType);
+
+  if (verified) {
+    // 已验证后重复提交访问验证表单（重复点击、后退重提）只回同源短链；
+    // 否则会落入 link 类型的 POST 代理分支，把表单内容和访问密码原样转发给目标站
+    if (formPost && await isAccessVerifyForm(request)) {
+      return await accessVerifiedRedirect(request, url, cookieName, code, password);
+    }
+    return null;
+  }
+
+  const keys = ['access-ip:' + clientIp(request) + ':' + code, 'access-code:' + code];
   let lockedMs = await loginLockRemaining(env, keys);
   let wrong = false;
 
@@ -1019,13 +1052,7 @@ async function handleAccessGate(request, env, url, rule, code) {
       }
       if (submitted === password) {
         await clearLoginFailures(env, keys);
-        const location = url.pathname + stripAccessSearch(url.search);
-        const response = new Response(null, {
-          status: 303,
-          headers: { Location: location, 'Cache-Control': 'no-store' },
-        });
-        response.headers.append('Set-Cookie', accessCookie(request, cookieName, await accessToken(code, password)));
-        return response;
+        return await accessVerifiedRedirect(request, url, cookieName, code, password);
       }
       wrong = true;
     }
@@ -1055,8 +1082,8 @@ async function handleAccessGate(request, env, url, rule, code) {
   return withSecurePageHeaders(htmlResponse(renderAccess({
     siteName: settings.siteName,
     error,
-    action: url.pathname + stripAccessSearch(url.search),
-  }), status));
+    action: url.pathname + stripAccessSearch(url.search, password),
+  }), status), ACCESS_PAGE_HEADERS);
 }
 
 /** 分享页的完整 OG/Twitter 元数据，图片固定用兼容性更好的 JPEG */
@@ -1169,7 +1196,7 @@ async function handleShort(request, env, ctx, url) {
     if ((claimed.meta?.changes || 0) === 0) return textResponse('链接已失效', 404);
   }
   // 访问密码验证通过后，转发目标时去掉本站的 password 参数
-  const forwardSearch = rule.accessPassword ? stripAccessSearch(url.search) : url.search;
+  const forwardSearch = rule.accessPassword ? stripAccessSearch(url.search, rule.accessPassword) : url.search;
   const countVisit = () => ctx.waitUntil(bumpVisit(env).catch(() => {}));
 
   const type = rule.type;

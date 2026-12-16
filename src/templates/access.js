@@ -185,6 +185,7 @@ html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
     <span>${message}</span>
   </div>
   <form method="post" action="${formAction}" id="access-form" autocomplete="off" aria-describedby="access-hint">
+    <input type="hidden" name="access_verify" value="1">
     <div class="field">
       <label for="access-password">访问密码</label>
       <input id="access-password" name="access_password" type="text" required autofocus placeholder="请输入访问密码">

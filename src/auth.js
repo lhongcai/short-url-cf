@@ -230,13 +230,27 @@ export function isSameOriginMutation(request) {
 }
 
 /** 后台与登录页统一的安全响应头；内联样式/脚本因此需要放行 */
+const SECURE_PAGE_CSP =
+  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
+
 export const SECURE_PAGE_HEADERS = {
   'X-Frame-Options': 'DENY',
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Robots-Tag': 'noindex, nofollow',
-  'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  'Content-Security-Policy': SECURE_PAGE_CSP + "; form-action 'self'",
+};
+
+/**
+ * 访问密码页专用响应头：不包含 form-action。
+ * 验证成功后表单会 303 回同源短链，再由同源 GET 302 跳转到用户配置的外链；
+ * 浏览器对 form-action 是否拦截表单提交后的跨域重定向实现不一致（Chrome/Edge 会拦截，
+ * 导致第一次点击被静默中止、必须再点一次），因此访问密码页不能下发 form-action。
+ * 该页所有动态内容均已转义且未引入用户 HTML，同时内联脚本已放行，form-action 在此不增加实际防护。
+ */
+export const ACCESS_PAGE_HEADERS = {
+  ...SECURE_PAGE_HEADERS,
+  'Content-Security-Policy': SECURE_PAGE_CSP,
 };
 
 export function withSessionCookie(response, request, env, token) {

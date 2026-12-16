@@ -389,6 +389,9 @@ response = await call('/guard?password=open-sesame');
 ok(response.status === 302 && response.headers.get('location') === 'https://secret.test/path', '正确密码参数应跳过验证并跳转');
 response = await call('/guard?password=open-sesame&x=1');
 ok(response.headers.get('location') === 'https://secret.test/path?x=1', '访问密码参数不应转发，其他参数应保留');
+response = await call('/guard?password=other&pwd=open-sesame&x=1');
+ok(response.headers.get('location') === 'https://secret.test/path?password=other&x=1',
+  '只应移除值等于访问密码的参数，值不同的同名参数应保留转发');
 response = await call('/guard/abc/?password=open-sesame&id=789&user=tom', {
   headers: { Upgrade: 'websocket' },
 });
@@ -404,8 +407,51 @@ response = await call('/guard', {
 });
 const accessCookie = cookieFrom(response);
 ok(response.status === 303 && accessCookie.startsWith('su_a_'), '表单验证成功应设置访问 Cookie 并重定向');
+response = await call('/guard?x=1&password=other', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ access_password: 'open-sesame', access_verify: '1' }).toString(),
+});
+ok(response.status === 303 && response.headers.get('location') === '/guard?x=1&password=other',
+  '表单验证成功的跳转地址应保留值不同的同名参数');
+response = await call('/guard');
+ok(!(response.headers.get('content-security-policy') || '').includes('form-action'),
+  '访问密码页不应下发 form-action，避免浏览器拦截验证后的外链跳转');
 response = await call('/guard', { cookie: accessCookie });
 ok(response.status === 302 && response.headers.get('location') === 'https://secret.test/path', '访问 Cookie 应允许后续访问');
+response = await call('/guard', {
+  method: 'POST',
+  cookie: accessCookie,
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({ access_password: 'open-sesame', access_verify: '1' }).toString(),
+});
+ok(response.status === 303 && response.headers.get('location') === '/guard',
+  '已验证后重复提交访问表单应 303 回同源短链，不能走 POST 代理转发到目标站');
+
+// 带访问密码的 text/html/iframe：验证通过后仍应返回同源内容
+for (const [shortCode, type, longUrl, expected] of [
+  ['guard-text', 'text', 'only for guard text', 'only for guard text'],
+  ['guard-html', 'html', '<p>guard html ok</p>', '<p>guard html ok</p>'],
+  ['guard-iframe', 'iframe', 'https://embed.test/', 'https://embed.test'],
+]) {
+  await api({ longUrl, shortCode, type, accessPassword: 'pw1234' });
+  const first = await call('/' + shortCode);
+  ok(first.status === 401, shortCode + ' 未验证应返回访问密码页');
+  const post = await call('/' + shortCode, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ access_password: 'pw1234', access_verify: '1' }).toString(),
+  });
+  const contentCookie = cookieFrom(post);
+  ok(post.status === 303 && post.headers.get('location') === '/' + shortCode,
+    shortCode + ' 表单验证应 303 回同源地址');
+  const page = await call('/' + shortCode, {
+    cookie: contentCookie,
+    headers: { 'User-Agent': 'Mozilla/5.0' },
+  });
+  const body = await page.text();
+  ok(page.status === 200 && body.includes(expected), shortCode + ' 验证后应直接返回内容');
+}
 
 await api({ longUrl: 'https://x.test', shortCode: 'guard2', accessPassword: 'right', type: 'link' });
 for (let i = 0; i < 5; i++) await call('/guard2?password=bad');
